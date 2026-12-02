@@ -23,6 +23,7 @@ Documentação do projeto:
 | [docs/ESTADO-ATUAL.md](docs/ESTADO-ATUAL.md) | Estado funcional, rotas, features e decisões de produto |
 | [DESIGN.md](DESIGN.md) | Design system: cores, tipografia, layout, componentes |
 | `AGENTS.md` (este arquivo) | Convenções para agentes e desenvolvedores |
+| [docs/DEPLOY-SUPABASE.md](docs/DEPLOY-SUPABASE.md) | Deploy automático de Edge Functions e SQL no Supabase self-hosted |
 
 ## Setup Commands
 
@@ -161,6 +162,7 @@ interface ImportMetaEnv {
 - Design system: [DESIGN.md](DESIGN.md); tokens em `src/index.css`.
 - Ao implementar o bot: documentar endpoints e contratos em `docs/ESTADO-ATUAL.md`.
 - Certidões (`/certidoes`): consulta real na Edge Function do Supabase `supabase/functions/certidoes` (Deno), que chama a Infosimples com o segredo `INFOSIMPLES_TOKEN` (Supabase → Edge Functions → Secrets, nunca no frontend). SQL da tabela/bucket em `supabase/migrations/`. Usa dados simulados enquanto `VITE_CERTIDOES_MOCK` não for `false`. `supabase/` fica fora do `tsc` do app (Deno); o ESLint cobre o arquivo. Ativação e contrato em [docs/ESTADO-ATUAL.md](docs/ESTADO-ATUAL.md#contrato-de-certidões).
+- Deploy do `supabase/`: o workflow `.github/workflows/supabase-deploy.yml` publica Edge Functions e aplica migrations no Supabase self-hosted (`supabase.thesignssolution.com`) a cada mudança em `supabase/` na `main`. **Nunca editar migration já aplicada**: criar arquivo novo `supabase/migrations/AAAAMMDDHHMMSS_descricao.sql`, preferencialmente idempotente. Configuração em [docs/DEPLOY-SUPABASE.md](docs/DEPLOY-SUPABASE.md).
 
 ## Auth e permissionamento
 
