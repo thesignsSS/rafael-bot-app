@@ -46,6 +46,9 @@ effectus-app/
 ├── DESIGN.md
 ├── docs/
 │   └── ESTADO-ATUAL.md
+├── supabase/
+│   ├── functions/certidoes/  # Edge Function: certidões via Infosimples
+│   └── migrations/           # SQL a rodar no SQL Editor (tabela + bucket)
 ├── src/
 │   ├── components/
 │   │   ├── auth/            # ProtectedRoute, GuestRoute
@@ -67,7 +70,7 @@ effectus-app/
 │   │   └── DashboardLayout.tsx
 │   ├── pages/
 │   │   ├── home/            # Rota protegida: Nova Proposta
-│   │   ├── certidoes/       # Consulta de certidões (simulada até existir o backend)
+│   │   ├── certidoes/       # Consulta de certidões (Edge Function `certidoes` ou simulação)
 │   │   ├── propostas/       # Listagem e detalhe de propostas via backend
 │   │   ├── login/
 │   │   ├── cadastro/        # signUp integrado
@@ -190,13 +193,22 @@ flowchart LR
 
 - Item **Certidões** no menu lateral, disponível para qualquer usuário logado.
 - Formulário de consulta: CPF ou CNPJ (máscara automática e validação dos dígitos verificadores), nome do titular opcional e seleção das certidões. O FGTS (CRF) só aparece para CNPJ.
-- Certidões disponíveis: Federal (Receita/PGFN), Trabalhista (CNDT/TST), FGTS (CRF), Estadual e Municipal. Catálogo em `src/pages/certidoes/lib/certidoesCatalog.ts`.
-- **Reaproveitamento:** o backend deve devolver certidões ainda válidas do histórico em vez de pagar nova consulta. A opção "Emitir de novo mesmo se houver certidão válida" envia `forceRefresh: true`.
+- Certidões integradas: **Federal** (Receita/PGFN), **Trabalhista** (CNDT/TST) e **FGTS** (CRF). Estadual e Municipal existem no catálogo (`supported: false`) e só aparecem no modo simulação, até a cobertura das SEFAZ/prefeituras ser confirmada na Infosimples. Catálogo em `src/pages/certidoes/lib/certidoesCatalog.ts`.
+- **Reaproveitamento:** a função devolve certidões ainda válidas do histórico (mesmo documento e tipo, `expires_at` no futuro, status ≠ `erro`) em vez de pagar nova consulta. A opção "Emitir de novo mesmo se houver certidão válida" envia `forceRefresh: true`. Federal e FGTS também pedem `preferencia_emissao=2via` à Infosimples.
 - Histórico com filtro por CPF/CNPJ, situação colorida, código de controle, data de emissão, validade ("vence em X dias" a partir de 15 dias do vencimento; "Vencida" depois) e download do PDF. O botão "Emitir novamente" aparece para certidões com erro ou perto de vencer.
 - CPF aparece parcialmente mascarado na lista (`***.982.247-**`), por LGPD.
-- **Modo simulação (atual):** enquanto o endpoint não existir no bot, `VITE_CERTIDOES_MOCK` (padrão `true`) usa dados fictícios de `certidoesMock.ts`, com aviso na tela. A situação depende do último dígito do documento: `9` positiva, `8` positiva com efeito de negativa, `7` erro, demais negativa.
-- **Por quê no backend:** a Receita/PGFN não tem API pública gratuita e o site usa captcha. A consulta real passa por um fornecedor pago (ex.: Infosimples), chamado pelo servidor do bot com o token guardado lá. O token nunca vai para o frontend.
-- **Pendente:** contratar fornecedor, implementar o contrato abaixo no bot, ligar `VITE_CERTIDOES_MOCK=false` e criar a aba de certidões no detalhe da proposta (usando `proposalId`).
+- **Modo simulação:** com `VITE_CERTIDOES_MOCK` diferente de `false` (padrão), a tela usa dados fictícios de `certidoesMock.ts`, com aviso na tela. A situação depende do último dígito do documento: `9` positiva (FGTS: irregular), `8` positiva com efeito de negativa, `7` erro, demais negativa (FGTS: regular).
+- **Arquitetura:** tela → Edge Function `certidoes` do Supabase → Infosimples. O token fica só nos Secrets da função (`INFOSIMPLES_TOKEN`); resultados na tabela `public.certidoes` e arquivos no bucket privado `certidoes`.
+- **Por quê no Supabase e não no servidor do bot:** o acesso ao servidor do bot (repositório e Dokploy) não estava disponível na implantação, e o Supabase já é usado para auth. A tela só conhece a interface `list` / `request` / `download`; mover para o bot no futuro exige trocar só `certidoesApi.ts`.
+- **Pendente:** aba de certidões no detalhe da proposta (usando `proposalId`), disparo automático por etapa, Estadual/Municipal e campo de data de nascimento caso a Infosimples exija para CPF na Federal.
+
+#### Como ativar a consulta real
+
+1. **Tabela e bucket:** Supabase → SQL Editor → colar e rodar `supabase/migrations/20261202180000_certidoes.sql`.
+2. **Token:** Supabase → Edge Functions → Secrets → `INFOSIMPLES_TOKEN` = token criado em Infosimples → Administração → Tokens. Ativar no painel da Infosimples os serviços `receita-federal/pgfn`, `tribunal/tst/cndt` e `caixa/regularidade`.
+3. **Função:** Supabase → Edge Functions → Deploy a new function → Via Editor → nome `certidoes` → colar `supabase/functions/certidoes/index.ts` → Deploy. Manter "Verify JWT" ligado. Pela CLI: `supabase functions deploy certidoes`.
+4. **Frontend:** `VITE_CERTIDOES_MOCK=false` (no Dokploy é build arg do frontend) e novo deploy.
+5. **Teste:** consultar a Federal de um CPF conhecido; conferir linha em `public.certidoes` (inclui `provider_code`, `provider_price` e `provider_response`) e o arquivo no bucket.
 
 ### `/login`
 
@@ -254,7 +266,7 @@ VITE_FORM_SUBMISSION_API_KEY=sua-api-key-do-bot
 VITE_CERTIDOES_MOCK=true
 ```
 
-`VITE_CERTIDOES_MOCK`: `false` faz a tela `/certidoes` chamar `/api/certidoes` no bot; qualquer outro valor (ou ausente) usa dados simulados.
+`VITE_CERTIDOES_MOCK`: `false` faz a tela `/certidoes` chamar a Edge Function `certidoes` do Supabase; qualquer outro valor (ou ausente) usa dados simulados. O token da Infosimples **não** é variável do frontend: fica em Supabase → Edge Functions → Secrets (`INFOSIMPLES_TOKEN`).
 
 No Supabase Dashboard: **Authentication → Providers → Email** habilitado.
 
@@ -315,48 +327,56 @@ Resposta esperada: `ok: true`, `proposalId`, `proposalCode` e `savedClient` indi
 
 ## Contrato de certidões
 
-Base: `VITE_FORM_SUBMISSION_API_URL` com `/form-submissions` trocado por `/certidoes`. Autenticação igual às outras chamadas (`Authorization: Bearer <api key>`). Cliente em `src/pages/certidoes/lib/certidoesApi.ts`; tipos em `src/pages/certidoes/types/certidao.ts`.
+Edge Function do Supabase `certidoes` (`supabase/functions/certidoes/index.ts`), chamada com `supabase.functions.invoke('certidoes', { body })`, que envia o JWT da sessão. A função identifica o usuário pelo JWT; não há `brokerUserId` no body. Cliente em `src/pages/certidoes/lib/certidoesApi.ts`; tipos em `src/pages/certidoes/types/certidao.ts`.
 
-**`POST /api/certidoes`** — solicita certidões.
+**`{ "action": "request", ... }`** — solicita certidões.
 
 ```json
 {
-  "brokerUserId": "uuid",
+  "action": "request",
   "document": "52998224725",
   "documentType": "cpf",
   "holderName": "Maria Exemplo da Silva",
-  "types": ["federal", "trabalhista", "estadual", "municipal"],
+  "types": ["federal", "trabalhista"],
   "proposalId": "opcional",
   "forceRefresh": false
 }
 ```
 
-`types`: `federal` | `trabalhista` | `fgts` | `estadual` | `municipal`. Resposta: `{ "items": Certidao[], "reusedIds": string[] }`, em que `reusedIds` lista as certidões devolvidas do histórico sem nova consulta.
+`types` aceitos pela função: `federal` | `trabalhista` | `fgts` (os demais são ignorados). Resposta: `{ "items": Certidao[], "reusedIds": string[] }`, em que `reusedIds` lista as certidões devolvidas do histórico sem nova consulta. As consultas novas rodam em paralelo; a chamada pode levar até ~2 min (timeout de 100 s por consulta na Infosimples).
 
-**`GET /api/certidoes?brokerUserId=&document=&proposalId=&page=&pageSize=`** — histórico. Resposta: `{ items, total, page, pageSize }`. `document` filtra por dígitos (contém).
+**`{ "action": "list", "document"?, "proposalId"?, "page"?, "pageSize"? }`** — histórico. Resposta: `{ items, total, page, pageSize }`. `document` filtra por dígitos (contém). Corretor vê as que pediu; admin (`app_metadata.role = "admin"`) vê todas.
 
-**`GET /api/certidoes/:id/download?brokerUserId=`** — PDF da certidão, com `Content-Disposition: attachment; filename="..."`.
+**`{ "action": "download", "id" }`** — `{ "url", "filename" }`, com URL assinada do bucket válida por 120 s. O arquivo é o comprovante devolvido pela Infosimples (`site_receipts[0]`), normalmente PDF.
 
 Objeto `Certidao`:
 
 | Campo | Tipo | Observação |
 |-------|------|------------|
 | `id` | string | |
-| `type` | string | um dos `types` acima |
+| `type` | string | um dos `types` |
 | `document` / `documentType` | string / `cpf` \| `cnpj` | só dígitos |
-| `holderName` | string \| null | |
-| `status` | `negativa` \| `positiva_efeito_negativa` \| `positiva` \| `processando` \| `erro` | |
+| `holderName` | string \| null | informado ou o nome devolvido pelo órgão |
+| `status` | `negativa` \| `positiva_efeito_negativa` \| `positiva` \| `regular` \| `irregular` \| `processando` \| `erro` | `regular`/`irregular` só no FGTS |
 | `statusDetail` | string \| null | mensagem do órgão/fornecedor |
-| `controlCode` | string \| null | código de autenticidade |
-| `issuedAt` / `expiresAt` | ISO 8601 \| null | validade calculada pelo backend |
+| `controlCode` | string \| null | `certidao_codigo` (Federal/TST) ou `crf` (FGTS) |
+| `issuedAt` / `expiresAt` | ISO 8601 \| null | da resposta; se faltar, emissão + validade padrão (180/180/30 dias) |
 | `hasPdf` | boolean | |
 | `proposalId` | string \| null | |
 | `requestedByName` | string \| null | |
 | `createdAt` | ISO 8601 | |
 
-Erros: `{ "error": "mensagem" }`. Status tratados na tela: 400, 401, 402 (sem créditos no fornecedor), 403, 404, 429 e 5xx.
+Erros: `{ "error": "mensagem" }` com status 400, 401, 404 ou 500 (inclui token ausente/inválido). Falhas da Infosimples (site do órgão fora, documento sem dados etc.) **não** viram erro HTTP: a certidão é salva com `status: "erro"` e a mensagem em `statusDetail`, para aparecer no histórico com "Emitir novamente".
 
-Regras esperadas do backend: reaproveitar certidão do mesmo documento e tipo enquanto `expiresAt` não passou (exceto com `forceRefresh`); registrar quem pediu e o custo; respeitar o escopo de perfis (corretor vê as suas, admin vê todas).
+Mapeamento da Infosimples (`https://api.infosimples.com/api/v2/consultas/<serviço>`, POST form com `token`, `timeout` e `cpf`/`cnpj`; resposta com `code`, `code_message`, `header.price`, `data[]`, `errors[]`, `site_receipts[]`):
+
+| Tipo | Serviço | Situação a partir de |
+|------|---------|----------------------|
+| `federal` | `receita-federal/pgfn` | `tipo` (Negativa / Positiva / Positiva com Efeitos de Negativa); fallback `conseguiu_emitir_certidao_negativa` |
+| `trabalhista` | `tribunal/tst/cndt` | `conseguiu_emitir_certidao_negativa`; "efeito" no texto → positiva com efeito de negativa |
+| `fgts` | `caixa/regularidade` | `situacao` (Regular / Irregular) |
+
+`code` 200 = sucesso; 601 = token inválido (vira erro 500 "confira INFOSIMPLES_TOKEN"); demais códigos viram certidão com `status: "erro"`. A interpretação dos campos foi feita a partir da lista pública de campos de cada serviço; **validar com a primeira consulta real** e ajustar `classify()` na função se necessário.
 
 ## Contrato de propostas
 

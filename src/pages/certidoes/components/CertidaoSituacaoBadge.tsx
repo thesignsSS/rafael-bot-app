@@ -7,6 +7,8 @@ const SITUACAO_STYLE: Record<CertidaoSituacao, { badge: string; dot: string }> =
   negativa: { badge: 'border-emerald-500/30 bg-emerald-500/10', dot: 'bg-emerald-500' },
   positiva_efeito_negativa: { badge: 'border-sky-500/30 bg-sky-500/10', dot: 'bg-sky-500' },
   positiva: { badge: 'border-error/30 bg-error/10', dot: 'bg-error' },
+  regular: { badge: 'border-emerald-500/30 bg-emerald-500/10', dot: 'bg-emerald-500' },
+  irregular: { badge: 'border-error/30 bg-error/10', dot: 'bg-error' },
   processando: { badge: 'border-primary/30 bg-primary/10', dot: 'bg-primary animate-pulse' },
   erro: { badge: 'border-amber-500/30 bg-amber-500/10', dot: 'bg-amber-500' },
 }

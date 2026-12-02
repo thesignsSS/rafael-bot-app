@@ -11,6 +11,8 @@ export type CertidaoSituacao =
   | 'negativa'
   | 'positiva_efeito_negativa'
   | 'positiva'
+  | 'regular'
+  | 'irregular'
   | 'processando'
   | 'erro'
 
@@ -41,7 +43,6 @@ export type CertidoesListResponse = {
 }
 
 export type RequestCertidoesPayload = {
-  brokerUserId: string
   document: string
   documentType: DocumentType
   holderName?: string
