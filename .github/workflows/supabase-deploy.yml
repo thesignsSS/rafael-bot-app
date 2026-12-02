@@ -1,0 +1,98 @@
+# Publica no Supabase self-hosted (supabase.thesignssolution.com) o que está em
+# supabase/ sempre que isso muda na main:
+#   1. copia supabase/functions/* para a pasta de funções do servidor;
+#   2. aplica as migrations novas de supabase/migrations (cada uma uma única vez);
+#   3. reinicia o container das Edge Functions.
+#
+# Configuração única (Settings → Secrets and variables → Actions):
+#   Secrets:   SUPABASE_SSH_HOST, SUPABASE_SSH_USER, SUPABASE_SSH_KEY,
+#              SUPABASE_FUNCTIONS_DIR (ex.: /root/supabase/docker/volumes/functions)
+#   Variables: SUPABASE_DB_CONTAINER (padrão: supabase-db)
+#              SUPABASE_FUNCTIONS_CONTAINER (padrão: supabase-edge-functions)
+# Guia completo: docs/DEPLOY-SUPABASE.md
+name: Supabase deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/supabase-deploy.yml'
+      - '.github/scripts/apply-supabase-migrations.sh'
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SSH_HOST: ${{ secrets.SUPABASE_SSH_HOST }}
+      SSH_USER: ${{ secrets.SUPABASE_SSH_USER }}
+      FUNCTIONS_DIR: ${{ secrets.SUPABASE_FUNCTIONS_DIR }}
+      DB_CONTAINER: ${{ vars.SUPABASE_DB_CONTAINER || 'supabase-db' }}
+      FUNCTIONS_CONTAINER: ${{ vars.SUPABASE_FUNCTIONS_CONTAINER || 'supabase-edge-functions' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir configuração
+        run: |
+          missing=0
+          for name in SSH_HOST SSH_USER FUNCTIONS_DIR; do
+            if [ -z "${!name}" ]; then echo "::error::Secret ausente para $name (veja docs/DEPLOY-SUPABASE.md)"; missing=1; fi
+          done
+          if [ -z "${{ secrets.SUPABASE_SSH_KEY }}" ]; then echo "::error::Secret SUPABASE_SSH_KEY ausente"; missing=1; fi
+          exit $missing
+
+      - name: Preparar SSH
+        env:
+          SSH_KEY: ${{ secrets.SUPABASE_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          cat > ~/.ssh/config <<CONFIG
+          Host supabase-server
+            HostName $SSH_HOST
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+          CONFIG
+
+      - name: Copiar Edge Functions
+        run: |
+          for dir in supabase/functions/*/; do
+            fn=$(basename "$dir")
+            echo "→ $fn"
+            ssh supabase-server "mkdir -p '$FUNCTIONS_DIR/$fn'"
+            tar -C supabase/functions -cf - "$fn" | ssh supabase-server "tar -C '$FUNCTIONS_DIR' -xf -"
+          done
+
+      - name: Aplicar migrations
+        run: |
+          remote_dir=/tmp/effectus-migrations-$GITHUB_RUN_ID
+          ssh supabase-server "mkdir -p $remote_dir"
+          tar -C supabase/migrations -cf - . | ssh supabase-server "tar -C $remote_dir -xf -"
+          ssh supabase-server "DB_CONTAINER='$DB_CONTAINER' MIGRATIONS_DIR='$remote_dir' bash -s" \
+            < .github/scripts/apply-supabase-migrations.sh
+          ssh supabase-server "rm -rf $remote_dir"
+
+      - name: Reiniciar Edge Functions
+        run: ssh supabase-server "docker restart '$FUNCTIONS_CONTAINER'"
+
+      - name: Teste rápido (sem login deve responder 401)
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            https://supabase.thesignssolution.com/functions/v1/certidoes \
+            -H 'Content-Type: application/json' -d '{"action":"list"}' || true)
+          echo "status: $status"
+          if [ "$status" = "404" ]; then
+            echo "::warning::Função certidoes não encontrada (404). Confira SUPABASE_FUNCTIONS_DIR."
+          fi

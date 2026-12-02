@@ -199,16 +199,17 @@ flowchart LR
 - CPF aparece parcialmente mascarado na lista (`***.982.247-**`), por LGPD.
 - **Modo simulação:** com `VITE_CERTIDOES_MOCK` diferente de `false` (padrão), a tela usa dados fictícios de `certidoesMock.ts`, com aviso na tela. A situação depende do último dígito do documento: `9` positiva (FGTS: irregular), `8` positiva com efeito de negativa, `7` erro, demais negativa (FGTS: regular).
 - **Arquitetura:** tela → Edge Function `certidoes` do Supabase → Infosimples. O token fica só nos Secrets da função (`INFOSIMPLES_TOKEN`); resultados na tabela `public.certidoes` e arquivos no bucket privado `certidoes`.
-- **Por quê no Supabase e não no servidor do bot:** o acesso ao servidor do bot (repositório e Dokploy) não estava disponível na implantação, e o Supabase já é usado para auth. A tela só conhece a interface `list` / `request` / `download`; mover para o bot no futuro exige trocar só `certidoesApi.ts`.
+- **Por quê no Supabase e não no servidor do bot:** o acesso ao servidor do bot (repositório e Dokploy) não estava disponível na implantação, e o Supabase do Effectus (self-hosted da The Signs Solution) já é usado para auth. A tela só conhece a interface `list` / `request` / `download`; mover para o bot no futuro exige trocar só `certidoesApi.ts`.
 - **Pendente:** aba de certidões no detalhe da proposta (usando `proposalId`), disparo automático por etapa, Estadual/Municipal e campo de data de nascimento caso a Infosimples exija para CPF na Federal.
 
 #### Como ativar a consulta real
 
-1. **Tabela e bucket:** Supabase → SQL Editor → colar e rodar `supabase/migrations/20261202180000_certidoes.sql`.
-2. **Token:** Supabase → Edge Functions → Secrets → `INFOSIMPLES_TOKEN` = token criado em Infosimples → Administração → Tokens. Ativar no painel da Infosimples os serviços `receita-federal/pgfn`, `tribunal/tst/cndt` e `caixa/regularidade`.
-3. **Função:** Supabase → Edge Functions → Deploy a new function → Via Editor → nome `certidoes` → colar `supabase/functions/certidoes/index.ts` → Deploy. Manter "Verify JWT" ligado. Pela CLI: `supabase functions deploy certidoes`.
-4. **Frontend:** `VITE_CERTIDOES_MOCK=false` (no Dokploy é build arg do frontend) e novo deploy.
-5. **Teste:** consultar a Federal de um CPF conhecido; conferir linha em `public.certidoes` (inclui `provider_code`, `provider_price` e `provider_response`) e o arquivo no bucket.
+O Effectus usa o Supabase self-hosted (`https://supabase.thesignssolution.com`). Função e SQL são publicados automaticamente pelo workflow `Supabase deploy` quando `supabase/` muda na `main`; a configuração única (SSH, secrets do GitHub, `INFOSIMPLES_TOKEN`) está em [DEPLOY-SUPABASE.md](DEPLOY-SUPABASE.md). Depois dela:
+
+1. Ativar no painel da Infosimples os serviços `receita-federal/pgfn`, `tribunal/tst/cndt` e `caixa/regularidade`.
+2. Rodar o workflow (GitHub → Actions → **Supabase deploy** → Run workflow) ou fazer merge de algo em `supabase/`.
+3. Frontend: build arg `VITE_CERTIDOES_MOCK=false` no Dokploy e novo deploy.
+4. Teste: consultar a Federal de um CPF conhecido; conferir linha em `public.certidoes` (inclui `provider_code`, `provider_price` e `provider_response`) e o arquivo no bucket `certidoes`.
 
 ### `/login`
 
@@ -583,6 +584,7 @@ Guards de rota são **UX no frontend**. Ao integrar dados reais, reforçar permi
 
 ## Referências
 
+- [DEPLOY-SUPABASE.md](DEPLOY-SUPABASE.md)
 - [README.md](../README.md)
 - [AGENTS.md](../AGENTS.md)
 - [DESIGN.md](../DESIGN.md)
