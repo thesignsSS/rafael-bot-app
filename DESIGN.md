@@ -191,6 +191,12 @@ The shape language is consistent and "Rounded," using a base radius of 8px (0.5r
 - Status color is functional, not decorative: primary blue for analysis, amber for pending, sky blue for conditioned, error container red for rejected and restrained green for approved. Later operational stages use distinct, restrained Tailwind tones to remain scannable without changing the shared palette tokens.
 - Drag affordances only appear when the user can move cards. Read-only users should see the same board without drag handles or movement states.
 
+### Status Badges de Certidão
+- Pill with 1px border, translucent tinted background (`/10`) and a 6px colored dot; label text stays `on-surface` so it reads in every theme.
+- Functional colors: emerald for `Negativa`, sky for `Positiva c/ efeito de negativa`, `error` for `Positiva`, amber for `Erro na consulta`, primary (pulsing dot) for `Processando`.
+- Validity is shown as the date plus a hint line: neutral "X dias restantes", amber semibold "Vence em X dia(s)" within 15 days, `error` semibold "Vencida".
+- Simulation/demo notices use the amber notice banner (`border-amber-400/30 bg-amber-500/10`) with a leading icon.
+
 ### Progress Indicators
 - Use horizontal steps with icons to show workflow progression, utilizing the primary blue for completed or active states.
 

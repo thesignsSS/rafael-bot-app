@@ -5,6 +5,7 @@ import { DashboardLayout } from '../layouts/DashboardLayout'
 import AdminPage from '../pages/admin'
 import AdminWhatsAppPage from '../pages/admin/whatsapp'
 import CadastroPage from '../pages/cadastro'
+import CertidoesPage from '../pages/certidoes'
 import EngenhariaRequestsPage from '../pages/engenharia'
 import EngenhariaRequestDetailPage from '../pages/engenharia/detail'
 import EngenhariaNovaPage from '../pages/engenharia/nova'
@@ -29,6 +30,7 @@ export function AppRoutes() {
           <Route path="/engenharia" element={<EngenhariaRequestsPage />} />
           <Route path="/engenharia/nova" element={<EngenhariaNovaPage />} />
           <Route path="/engenharia/:requestId" element={<EngenhariaRequestDetailPage />} />
+          <Route path="/certidoes" element={<CertidoesPage />} />
           <Route path="/perfil" element={<PerfilPage />} />
           <Route path="/convites" element={<ConvitesPage />} />
           <Route path="/propostas" element={<PropostasPage />} />
