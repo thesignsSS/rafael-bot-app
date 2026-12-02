@@ -170,3 +170,26 @@ export type ViewProposalDocumentResponse = {
   url: string
   filename: string
 }
+
+export type ProposalEmailReplyStatus = 'replied' | 'waiting' | 'expired'
+
+export type ProposalEmailMessage = {
+  id: string
+  recipient: string
+  sentAt: string
+  repliedAt: string | null
+  reply: {
+    from: string | null
+    subject: string | null
+    receivedAt: string | null
+    text: string
+  } | null
+}
+
+export type ProposalEmailHistoryEntry = {
+  commentId: string
+  subject: string
+  sentAt: string
+  status: ProposalEmailReplyStatus
+  messages: ProposalEmailMessage[]
+}

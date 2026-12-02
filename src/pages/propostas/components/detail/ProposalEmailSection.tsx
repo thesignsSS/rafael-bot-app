@@ -1,16 +1,25 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Icon } from '../../../../components/ui/Icon'
 import { useAuth } from '../../../../contexts/auth-context'
 import { filterProposalDocumentsExcludingIncomeValidation } from '../../lib/proposalDetailUtils'
-import { sendProposalEmail } from '../../lib/proposalsApi'
+import { resolveFallbackEmailStatus } from '../../lib/proposalEmailStatus'
+import { fetchProposalEmails, sendProposalEmail } from '../../lib/proposalsApi'
 import {
   DEFAULT_PROPOSAL_EMAIL_RECIPIENT,
   PROPOSAL_EMAIL_TEMPLATES,
   type ProposalEmailTemplateId,
 } from '../../lib/proposalEmailTemplates'
-import type { ProposalComment, ProposalDetail } from '../../types/proposal-detail'
+import type {
+  ProposalComment,
+  ProposalDetail,
+  ProposalEmailHistoryEntry,
+} from '../../types/proposal-detail'
 import { ProposalEmailRecipientsModal } from './ProposalEmailRecipientsModal'
+import { ProposalEmailReplyModal } from './ProposalEmailReplyModal'
+import { ProposalEmailStatusButton } from './ProposalEmailStatusButton'
+
+const EMAIL_STATUS_REFRESH_MS = 60_000
 
 function formatSentAt(value: string) {
   const date = new Date(value)
@@ -57,6 +66,43 @@ export function ProposalEmailSection({
     useState<ProposalEmailTemplateId | null>(null)
   const [isSending, setIsSending] = useState(false)
   const [isUploadingAttachment, setIsUploadingAttachment] = useState(false)
+  const [emailEntries, setEmailEntries] = useState<ProposalEmailHistoryEntry[]>([])
+  const [replyEntry, setReplyEntry] = useState<ProposalEmailHistoryEntry | null>(null)
+
+  const userId = user?.id
+  const historyLength = history.length
+
+  useEffect(() => {
+    if (!userId) {
+      return
+    }
+
+    let isCancelled = false
+
+    const loadEmailStatuses = () => {
+      fetchProposalEmails(proposal.id, userId)
+        .then((entries) => {
+          if (!isCancelled) {
+            setEmailEntries(entries)
+          }
+        })
+        .catch(() => {
+          // Sem a lista, cada envio mostra o estado estimado pela data.
+        })
+    }
+
+    loadEmailStatuses()
+    const intervalId = window.setInterval(loadEmailStatuses, EMAIL_STATUS_REFRESH_MS)
+
+    return () => {
+      isCancelled = true
+      window.clearInterval(intervalId)
+    }
+  }, [proposal.id, userId, historyLength])
+
+  const emailEntryByCommentId = new Map(
+    emailEntries.map((entry) => [entry.commentId, entry]),
+  )
 
   const activeTemplate = PROPOSAL_EMAIL_TEMPLATES.find(
     (template) => template.id === activeTemplateId,
@@ -157,15 +203,36 @@ export function ProposalEmailSection({
                   new Date(right.createdAt).getTime() -
                   new Date(left.createdAt).getTime(),
               )
-              .map((entry) => (
+              .map((entry) => {
+                const emailEntry = emailEntryByCommentId.get(entry.id)
+                const status =
+                  emailEntry?.status ?? resolveFallbackEmailStatus(entry.createdAt)
+                const repliedAt =
+                  emailEntry?.messages.find((message) => message.repliedAt)
+                    ?.repliedAt ?? null
+
+                return (
                 <div
                   key={entry.id}
                   className="rounded-lg border border-outline-variant/70 bg-surface-container-lowest p-3"
                 >
-                  <p className="text-body-md text-on-surface">{entry.message}</p>
-                  <p className="mt-1 text-body-sm text-on-surface-variant">
-                    {entry.authorName} · {formatSentAt(entry.createdAt)}
-                  </p>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-body-md text-on-surface">{entry.message}</p>
+                      <p className="mt-1 text-body-sm text-on-surface-variant">
+                        {entry.authorName} · {formatSentAt(entry.createdAt)}
+                      </p>
+                    </div>
+                    <ProposalEmailStatusButton
+                      status={status}
+                      repliedAt={repliedAt}
+                      onOpenReply={() => {
+                        if (emailEntry) {
+                          setReplyEntry(emailEntry)
+                        }
+                      }}
+                    />
+                  </div>
                   {entry.attachments && entry.attachments.length > 0 ? (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {entry.attachments.map((attachment) => (
@@ -184,10 +251,18 @@ export function ProposalEmailSection({
                     </div>
                   ) : null}
                 </div>
-              ))}
+                )
+              })}
           </div>
         )}
       </div>
+
+      {replyEntry ? (
+        <ProposalEmailReplyModal
+          entry={replyEntry}
+          onClose={() => setReplyEntry(null)}
+        />
+      ) : null}
 
       {activeTemplate ? (
         <ProposalEmailRecipientsModal

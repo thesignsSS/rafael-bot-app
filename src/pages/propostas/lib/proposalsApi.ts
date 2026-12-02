@@ -2,6 +2,7 @@ import type {
   AcceptProposalShareResponse,
   ProposalDetail,
   ProposalDocumentScope,
+  ProposalEmailHistoryEntry,
   ProposalShareLinkResponse,
   ProposalSharePreview,
   UpdateProposalStatusPayload,
@@ -131,6 +132,23 @@ export async function fetchProposalDetail(
   })
 
   return parseApiResponse<ProposalDetail>(response)
+}
+
+export async function fetchProposalEmails(
+  proposalId: string,
+  brokerUserId: string,
+): Promise<ProposalEmailHistoryEntry[]> {
+  const url = new URL(`${getProposalsApiUrl()}/${proposalId}/emails`)
+  url.searchParams.set('brokerUserId', brokerUserId)
+
+  const response = await fetch(url.toString(), {
+    headers: getRequestHeaders(),
+  })
+  const data = await parseApiResponse<{ entries: ProposalEmailHistoryEntry[] }>(
+    response,
+  )
+
+  return data.entries
 }
 
 export async function fetchProposalStatuses(): Promise<ProposalStatusOption[]> {
