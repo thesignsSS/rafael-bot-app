@@ -67,6 +67,7 @@ effectus-app/
 │   │   └── DashboardLayout.tsx
 │   ├── pages/
 │   │   ├── home/            # Rota protegida: Nova Proposta
+│   │   ├── certidoes/       # Consulta de certidões (simulada até existir o backend)
 │   │   ├── propostas/       # Listagem e detalhe de propostas via backend
 │   │   ├── login/
 │   │   ├── cadastro/        # signUp integrado
@@ -182,6 +183,18 @@ flowchart LR
 - A própria tela de dados do detalhe da solicitação concentra a lista `Documentos Anexados`, onde é possível anexar arquivos, comentar, visualizar, baixar, excluir e renomear documentos, respeitando a permissão de edição da solicitação.
 - Cada anexo informa o responsável pelo envio e a data e hora em que foi adicionado.
 
+### Certidões (`/certidoes`, protegida)
+
+- Item **Certidões** no menu lateral, disponível para qualquer usuário logado.
+- Formulário de consulta: CPF ou CNPJ (máscara automática e validação dos dígitos verificadores), nome do titular opcional e seleção das certidões. O FGTS (CRF) só aparece para CNPJ.
+- Certidões disponíveis: Federal (Receita/PGFN), Trabalhista (CNDT/TST), FGTS (CRF), Estadual e Municipal. Catálogo em `src/pages/certidoes/lib/certidoesCatalog.ts`.
+- **Reaproveitamento:** o backend deve devolver certidões ainda válidas do histórico em vez de pagar nova consulta. A opção "Emitir de novo mesmo se houver certidão válida" envia `forceRefresh: true`.
+- Histórico com filtro por CPF/CNPJ, situação colorida, código de controle, data de emissão, validade ("vence em X dias" a partir de 15 dias do vencimento; "Vencida" depois) e download do PDF. O botão "Emitir novamente" aparece para certidões com erro ou perto de vencer.
+- CPF aparece parcialmente mascarado na lista (`***.982.247-**`), por LGPD.
+- **Modo simulação (atual):** enquanto o endpoint não existir no bot, `VITE_CERTIDOES_MOCK` (padrão `true`) usa dados fictícios de `certidoesMock.ts`, com aviso na tela. A situação depende do último dígito do documento: `9` positiva, `8` positiva com efeito de negativa, `7` erro, demais negativa.
+- **Por quê no backend:** a Receita/PGFN não tem API pública gratuita e o site usa captcha. A consulta real passa por um fornecedor pago (ex.: Infosimples), chamado pelo servidor do bot com o token guardado lá. O token nunca vai para o frontend.
+- **Pendente:** contratar fornecedor, implementar o contrato abaixo no bot, ligar `VITE_CERTIDOES_MOCK=false` e criar a aba de certidões no detalhe da proposta (usando `proposalId`).
+
 ### `/login`
 
 - Card central (Proton Enterprise): logo, e-mail, senha, toggle visibilidade.
@@ -235,7 +248,10 @@ VITE_SUPABASE_URL=https://seu-projeto.supabase.co
 VITE_SUPABASE_ANON_KEY=sua-anon-key
 VITE_FORM_SUBMISSION_API_URL=http://localhost:3335/api/form-submissions
 VITE_FORM_SUBMISSION_API_KEY=sua-api-key-do-bot
+VITE_CERTIDOES_MOCK=true
 ```
+
+`VITE_CERTIDOES_MOCK`: `false` faz a tela `/certidoes` chamar `/api/certidoes` no bot; qualquer outro valor (ou ausente) usa dados simulados.
 
 No Supabase Dashboard: **Authentication → Providers → Email** habilitado.
 
@@ -293,6 +309,51 @@ Payload esperado:
 ```
 
 Resposta esperada: `ok: true`, `proposalId`, `proposalCode` e `savedClient` indicando se o cliente foi persistido em `public.broker_clients`. Quando `savedClient === false`, o frontend exibe aviso de envio parcial; quando há `proposalId`, navega para o detalhe da proposta.
+
+## Contrato de certidões
+
+Base: `VITE_FORM_SUBMISSION_API_URL` com `/form-submissions` trocado por `/certidoes`. Autenticação igual às outras chamadas (`Authorization: Bearer <api key>`). Cliente em `src/pages/certidoes/lib/certidoesApi.ts`; tipos em `src/pages/certidoes/types/certidao.ts`.
+
+**`POST /api/certidoes`** — solicita certidões.
+
+```json
+{
+  "brokerUserId": "uuid",
+  "document": "52998224725",
+  "documentType": "cpf",
+  "holderName": "Maria Exemplo da Silva",
+  "types": ["federal", "trabalhista", "estadual", "municipal"],
+  "proposalId": "opcional",
+  "forceRefresh": false
+}
+```
+
+`types`: `federal` | `trabalhista` | `fgts` | `estadual` | `municipal`. Resposta: `{ "items": Certidao[], "reusedIds": string[] }`, em que `reusedIds` lista as certidões devolvidas do histórico sem nova consulta.
+
+**`GET /api/certidoes?brokerUserId=&document=&proposalId=&page=&pageSize=`** — histórico. Resposta: `{ items, total, page, pageSize }`. `document` filtra por dígitos (contém).
+
+**`GET /api/certidoes/:id/download?brokerUserId=`** — PDF da certidão, com `Content-Disposition: attachment; filename="..."`.
+
+Objeto `Certidao`:
+
+| Campo | Tipo | Observação |
+|-------|------|------------|
+| `id` | string | |
+| `type` | string | um dos `types` acima |
+| `document` / `documentType` | string / `cpf` \| `cnpj` | só dígitos |
+| `holderName` | string \| null | |
+| `status` | `negativa` \| `positiva_efeito_negativa` \| `positiva` \| `processando` \| `erro` | |
+| `statusDetail` | string \| null | mensagem do órgão/fornecedor |
+| `controlCode` | string \| null | código de autenticidade |
+| `issuedAt` / `expiresAt` | ISO 8601 \| null | validade calculada pelo backend |
+| `hasPdf` | boolean | |
+| `proposalId` | string \| null | |
+| `requestedByName` | string \| null | |
+| `createdAt` | ISO 8601 | |
+
+Erros: `{ "error": "mensagem" }`. Status tratados na tela: 400, 401, 402 (sem créditos no fornecedor), 403, 404, 429 e 5xx.
+
+Regras esperadas do backend: reaproveitar certidão do mesmo documento e tipo enquanto `expiresAt` não passou (exceto com `forceRefresh`); registrar quem pediu e o custo; respeitar o escopo de perfis (corretor vê as suas, admin vê todas).
 
 ## Contrato de propostas
 

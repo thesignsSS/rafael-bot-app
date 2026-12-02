@@ -102,6 +102,13 @@ export function SidebarContent({
           isCollapsed={isCollapsed}
         />
         <SidebarNavItem
+          icon="fact_check"
+          label="Certidões"
+          to="/certidoes"
+          onNavigate={onNavigate}
+          isCollapsed={isCollapsed}
+        />
+        <SidebarNavItem
           icon="person"
           label="Meu Perfil"
           to="/perfil"

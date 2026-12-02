@@ -120,6 +120,7 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_ANON_KEY: string
   readonly VITE_FORM_SUBMISSION_API_URL?: string
   readonly VITE_FORM_SUBMISSION_API_KEY?: string
+  readonly VITE_CERTIDOES_MOCK?: string
 }
 ```
 
@@ -159,6 +160,7 @@ interface ImportMetaEnv {
 - Permissionamento: perfil atual carregado de `GET /api/me`; normalização em `src/lib/auth/roles.ts`; guards via `ProtectedRoute` com `allowedRoles` opcional.
 - Design system: [DESIGN.md](DESIGN.md); tokens em `src/index.css`.
 - Ao implementar o bot: documentar endpoints e contratos em `docs/ESTADO-ATUAL.md`.
+- Certidões (`/certidoes`): usa dados simulados enquanto `VITE_CERTIDOES_MOCK` não for `false`. A consulta real deve ficar no servidor do bot (fornecedor pago, token só no servidor); contrato em [docs/ESTADO-ATUAL.md](docs/ESTADO-ATUAL.md#contrato-de-certidões).
 
 ## Auth e permissionamento
 
