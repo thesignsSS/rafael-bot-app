@@ -349,7 +349,7 @@ Edge Function do Supabase `certidoes` (`supabase/functions/certidoes/index.ts`),
 
 **`{ "action": "list", "document"?, "proposalId"?, "page"?, "pageSize"? }`** — histórico. Resposta: `{ items, total, page, pageSize }`. `document` filtra por dígitos (contém). Corretor vê as que pediu; admin (`app_metadata.role = "admin"`) vê todas.
 
-**`{ "action": "download", "id" }`** — `{ "filename", "contentType", "base64" }` com o conteúdo do arquivo. O arquivo é o comprovante devolvido pela Infosimples (`site_receipts[0]`), normalmente PDF. **Por que base64 e não URL assinada:** no Supabase self-hosted a URL assinada sai com o endereço interno do servidor (ex.: `http://kong:8000`), que o navegador não alcança.
+**`{ "action": "download", "id" }`** — `{ "filename", "contentType", "base64" }` com o conteúdo do arquivo. O arquivo é o comprovante devolvido pela Infosimples (`site_receipts[0]`), normalmente PDF. **Por que base64 e não URL assinada:** no Supabase self-hosted a URL assinada sai com o endereço interno do servidor (ex.: `http://kong:8000`), que o navegador não alcança. Compatibilidade: se a função publicada ainda for a versão antiga (devolve `{ url, filename }`), o frontend troca a origem da URL pela de `VITE_SUPABASE_URL` antes de baixar.
 
 Objeto `Certidao`:
 

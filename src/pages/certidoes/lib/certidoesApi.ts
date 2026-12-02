@@ -24,6 +24,15 @@ export type CertidaoDownload = { blob: Blob; filename: string }
 
 const FUNCTION_NAME = 'certidoes'
 
+type DownloadResponse =
+  | { filename: string; contentType: string; base64: string }
+  | { filename: string; url: string }
+
+function toPublicSupabaseUrl(url: string) {
+  const signed = new URL(url)
+  return new URL(`${signed.pathname}${signed.search}`, import.meta.env.VITE_SUPABASE_URL).toString()
+}
+
 function getErrorMessage(status: number | null, fallback?: string) {
   if (fallback?.trim()) return fallback
   if (status === 400) return 'Dados inválidos para consultar certidões.'
@@ -91,12 +100,20 @@ export async function downloadCertidao(certidao: Certidao): Promise<CertidaoDown
     return downloadCertidaoMock(certidao)
   }
 
-  // A função devolve o arquivo em base64 (ver handleDownload na Edge Function).
-  const { filename, contentType, base64 } = await invokeCertidoes<{
-    filename: string
-    contentType: string
-    base64: string
-  }>({ action: 'download', id: certidao.id })
-  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
-  return { blob: new Blob([bytes], { type: contentType }), filename }
+  const result = await invokeCertidoes<DownloadResponse>({
+    action: 'download',
+    id: certidao.id,
+  })
+
+  // Versão atual da função: arquivo em base64.
+  if ('base64' in result) {
+    const bytes = Uint8Array.from(atob(result.base64), (char) => char.charCodeAt(0))
+    return { blob: new Blob([bytes], { type: result.contentType }), filename: result.filename }
+  }
+
+  // Versão antiga da função: URL assinada. No Supabase self-hosted ela sai com o
+  // endereço interno (ex.: http://kong:8000); troca pela URL pública do Supabase.
+  const response = await fetch(toPublicSupabaseUrl(result.url))
+  if (!response.ok) throw new Error('Não foi possível baixar o arquivo da certidão.')
+  return { blob: await response.blob(), filename: result.filename }
 }
