@@ -11,6 +11,8 @@ export type CertidaoCatalogItem = {
   /** Validade usual em dias; a data real vem do backend (`expiresAt`). */
   defaultValidityDays: number
   appliesTo: DocumentType[]
+  /** `false` = ainda não integrado ao fornecedor; só aparece no modo simulação. */
+  supported: boolean
 }
 
 export const CERTIDAO_CATALOG: CertidaoCatalogItem[] = [
@@ -20,6 +22,7 @@ export const CERTIDAO_CATALOG: CertidaoCatalogItem[] = [
     issuer: 'Receita Federal / PGFN',
     defaultValidityDays: 180,
     appliesTo: ['cpf', 'cnpj'],
+    supported: true,
   },
   {
     type: 'trabalhista',
@@ -27,6 +30,7 @@ export const CERTIDAO_CATALOG: CertidaoCatalogItem[] = [
     issuer: 'TST',
     defaultValidityDays: 180,
     appliesTo: ['cpf', 'cnpj'],
+    supported: true,
   },
   {
     type: 'fgts',
@@ -34,6 +38,7 @@ export const CERTIDAO_CATALOG: CertidaoCatalogItem[] = [
     issuer: 'Caixa',
     defaultValidityDays: 30,
     appliesTo: ['cnpj'],
+    supported: true,
   },
   {
     type: 'estadual',
@@ -41,6 +46,7 @@ export const CERTIDAO_CATALOG: CertidaoCatalogItem[] = [
     issuer: 'SEFAZ do estado',
     defaultValidityDays: 60,
     appliesTo: ['cpf', 'cnpj'],
+    supported: false,
   },
   {
     type: 'municipal',
@@ -48,6 +54,7 @@ export const CERTIDAO_CATALOG: CertidaoCatalogItem[] = [
     issuer: 'Prefeitura',
     defaultValidityDays: 60,
     appliesTo: ['cpf', 'cnpj'],
+    supported: false,
   },
 ]
 
@@ -67,12 +74,17 @@ export const CERTIDAO_SITUACAO_LABEL: Record<CertidaoSituacao, string> = {
   negativa: 'Negativa',
   positiva_efeito_negativa: 'Positiva c/ efeito de negativa',
   positiva: 'Positiva',
+  regular: 'Regular',
+  irregular: 'Irregular',
   processando: 'Processando',
   erro: 'Erro na consulta',
 }
 
-export function getCatalogFor(documentType: DocumentType) {
-  return CERTIDAO_CATALOG.filter((item) => item.appliesTo.includes(documentType))
+export function getCatalogFor(documentType: DocumentType, includeUnsupported = false) {
+  return CERTIDAO_CATALOG.filter(
+    (item) =>
+      item.appliesTo.includes(documentType) && (includeUnsupported || item.supported),
+  )
 }
 
 /** Dias até o vencimento (negativo = vencida). `null` quando não há validade. */

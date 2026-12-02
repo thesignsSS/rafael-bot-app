@@ -20,13 +20,13 @@ import type { Certidao, CertidaoTipo } from '../types/certidao'
 export function useCertidoesPage() {
   useDocumentTitle('Certidões | Effectus')
   const { user, isLoading: isAuthLoading } = useAuth()
-  const brokerUserId = user?.id ?? null
+  const userId = user?.id ?? null
 
   const [document, setDocumentState] = useState('')
   const [documentError, setDocumentError] = useState<string | null>(null)
   const [holderName, setHolderName] = useState('')
   const [selectedTypes, setSelectedTypes] = useState<CertidaoTipo[]>(
-    getCatalogFor('cpf').map((item) => item.type),
+    getCatalogFor('cpf', isCertidoesMockEnabled).map((item) => item.type),
   )
   const [typesError, setTypesError] = useState<string | null>(null)
   const [forceRefresh, setForceRefresh] = useState(false)
@@ -40,7 +40,10 @@ export function useCertidoesPage() {
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
 
   const documentType = detectDocumentType(document) ?? 'cpf'
-  const availableTypes = useMemo(() => getCatalogFor(documentType), [documentType])
+  const availableTypes = useMemo(
+    () => getCatalogFor(documentType, isCertidoesMockEnabled),
+    [documentType],
+  )
 
   const setDocument = (value: string) => {
     const formatted = formatCpfCnpj(value)
@@ -49,7 +52,9 @@ export function useCertidoesPage() {
 
     const nextType = detectDocumentType(formatted)
     if (nextType) {
-      const allowed = getCatalogFor(nextType).map((item) => item.type)
+      const allowed = getCatalogFor(nextType, isCertidoesMockEnabled).map(
+        (item) => item.type,
+      )
       setSelectedTypes((current) => {
         const kept = current.filter((type) => allowed.includes(type))
         return kept.length > 0 ? kept : allowed
@@ -73,7 +78,7 @@ export function useCertidoesPage() {
 
   const loadCertidoes = useCallback(async () => {
     if (isAuthLoading) return
-    if (!brokerUserId) {
+    if (!userId) {
       setItems([])
       setIsLoading(false)
       return
@@ -83,7 +88,6 @@ export function useCertidoesPage() {
     setError(null)
     try {
       const result = await fetchCertidoes({
-        brokerUserId,
         document: onlyDigits(search) || undefined,
       })
       setItems(result.items)
@@ -96,7 +100,7 @@ export function useCertidoesPage() {
     } finally {
       setIsLoading(false)
     }
-  }, [brokerUserId, isAuthLoading, search])
+  }, [userId, isAuthLoading, search])
 
   useEffect(() => {
     const timeout = setTimeout(() => void loadCertidoes(), 300)
@@ -113,12 +117,11 @@ export function useCertidoesPage() {
 
     setDocumentError(nextDocumentError)
     setTypesError(nextTypesError)
-    if (nextDocumentError || nextTypesError || !brokerUserId) return
+    if (nextDocumentError || nextTypesError || !userId) return
 
     setIsSubmitting(true)
     try {
       const result = await requestCertidoes({
-        brokerUserId,
         document: onlyDigits(document),
         documentType,
         holderName: holderName.trim() || undefined,
@@ -163,10 +166,9 @@ export function useCertidoesPage() {
   }
 
   const download = async (certidao: Certidao) => {
-    if (!brokerUserId) return
     setDownloadingId(certidao.id)
     try {
-      const { blob, filename } = await downloadCertidao(certidao, brokerUserId)
+      const { blob, filename } = await downloadCertidao(certidao)
       const url = URL.createObjectURL(blob)
       const link = window.document.createElement('a')
       link.href = url

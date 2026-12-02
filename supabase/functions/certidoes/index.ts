@@ -1,0 +1,432 @@
+// Edge Function `certidoes` — consulta e emite certidões via Infosimples.
+//
+// Segredo necessário (Dashboard → Edge Functions → Secrets): INFOSIMPLES_TOKEN.
+// SUPABASE_URL, SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY já vêm do Supabase.
+//
+// Chamada pelo frontend com `supabase.functions.invoke('certidoes', { body })`.
+// Ações (campo `action` do body):
+//   - "list":     histórico (filtros: document, proposalId, page, pageSize)
+//   - "request":  emite/reaproveita certidões (document, documentType, types, ...)
+//   - "download": URL assinada do PDF (id)
+// Contrato completo em docs/ESTADO-ATUAL.md#contrato-de-certidões.
+
+import { createClient, type SupabaseClient, type User } from 'npm:@supabase/supabase-js@2'
+
+type CertidaoTipo = 'federal' | 'trabalhista' | 'fgts' | 'estadual' | 'municipal'
+type CertidaoSituacao =
+  | 'negativa'
+  | 'positiva_efeito_negativa'
+  | 'positiva'
+  | 'regular'
+  | 'irregular'
+  | 'processando'
+  | 'erro'
+
+type CertidaoRow = {
+  id: string
+  type: CertidaoTipo
+  document: string
+  document_type: 'cpf' | 'cnpj'
+  holder_name: string | null
+  status: CertidaoSituacao
+  status_detail: string | null
+  control_code: string | null
+  issued_at: string | null
+  expires_at: string | null
+  pdf_path: string | null
+  pdf_content_type: string | null
+  proposal_id: string | null
+  requested_by: string | null
+  requested_by_name: string | null
+  created_at: string
+}
+
+type InfosimplesResponse = {
+  code: number
+  code_message: string
+  header?: { price?: string; billable?: boolean }
+  data_count?: number
+  data?: Record<string, unknown>[]
+  errors?: string[]
+  site_receipts?: string[]
+}
+
+const INFOSIMPLES_BASE = 'https://api.infosimples.com/api/v2/consultas'
+const PROVIDER_TIMEOUT_SECONDS = 100
+const BUCKET = 'certidoes'
+
+/** Serviços da Infosimples por tipo. Tipos ausentes ainda não são suportados. */
+const PROVIDERS: Partial<
+  Record<CertidaoTipo, { path: string; validityDays: number; extraParams?: Record<string, string> }>
+> = {
+  federal: {
+    path: 'receita-federal/pgfn',
+    validityDays: 180,
+    // Recomendação da Infosimples: tentar 2ª via válida antes de emitir nova.
+    extraParams: { preferencia_emissao: '2via' },
+  },
+  trabalhista: { path: 'tribunal/tst/cndt', validityDays: 180 },
+  fgts: { path: 'caixa/regularidade', validityDays: 30, extraParams: { preferencia_emissao: '2via' } },
+}
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message)
+  }
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+  })
+}
+
+function onlyDigits(value: unknown) {
+  return typeof value === 'string' ? value.replace(/\D/g, '') : ''
+}
+
+function isAdmin(user: User) {
+  return user.app_metadata?.role === 'admin'
+}
+
+function toApi(row: CertidaoRow) {
+  return {
+    id: row.id,
+    type: row.type,
+    document: row.document,
+    documentType: row.document_type,
+    holderName: row.holder_name,
+    status: row.status,
+    statusDetail: row.status_detail,
+    controlCode: row.control_code,
+    issuedAt: row.issued_at,
+    expiresAt: row.expires_at,
+    hasPdf: Boolean(row.pdf_path),
+    proposalId: row.proposal_id,
+    requestedByName: row.requested_by_name,
+    createdAt: row.created_at,
+  }
+}
+
+// ---------- Interpretação da resposta da Infosimples ----------
+
+function text(value: unknown): string | null {
+  if (typeof value === 'string' && value.trim()) return value.trim()
+  if (typeof value === 'number') return String(value)
+  return null
+}
+
+/** Aceita "dd/mm/aaaa", "dd/mm/aaaa hh:mm[:ss]" e ISO. Retorna ISO ou null. */
+function parseDate(value: unknown): string | null {
+  const raw = text(value)
+  if (!raw) return null
+  const br = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/)
+  if (br) {
+    const [, day, month, year, hour = '12', minute = '00', second = '00'] = br
+    // Horário de Brasília (-03:00).
+    const date = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}-03:00`)
+    return Number.isNaN(date.getTime()) ? null : date.toISOString()
+  }
+  const date = new Date(raw)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
+
+function firstDate(data: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const parsed = parseDate(data[key])
+    if (parsed) return parsed
+  }
+  return null
+}
+
+function addDays(iso: string, days: number) {
+  const date = new Date(iso)
+  date.setDate(date.getDate() + days)
+  return date.toISOString()
+}
+
+function classify(type: CertidaoTipo, data: Record<string, unknown>): {
+  status: CertidaoSituacao
+  detail: string | null
+} {
+  if (type === 'fgts') {
+    const situacao = (text(data.situacao) ?? '').toLowerCase()
+    if (situacao.includes('irregular')) return { status: 'irregular', detail: text(data.situacao) }
+    if (situacao.includes('regular')) return { status: 'regular', detail: null }
+    return { status: 'erro', detail: text(data.situacao) ?? 'Situação do FGTS não reconhecida.' }
+  }
+
+  // Federal: o campo `tipo` traz "Negativa", "Positiva" ou "Positiva com Efeitos de Negativa".
+  // TST: não tem `tipo`; usa a flag de emissão e procura "efeito" no texto da certidão.
+  const label = (text(data.tipo) ?? text(data.situacao) ?? '').toLowerCase()
+  const fullText = [label, text(data.certidao), text(data.mensagem)].join(' ').toLowerCase()
+
+  if ((type === 'federal' ? label : fullText).includes('efeito')) {
+    return { status: 'positiva_efeito_negativa', detail: text(data.mensagem) }
+  }
+  if (label.includes('positiva')) return { status: 'positiva', detail: text(data.mensagem) ?? text(data.observacoes) }
+  if (label.includes('negativa')) return { status: 'negativa', detail: null }
+
+  if (data.conseguiu_emitir_certidao_negativa === true) return { status: 'negativa', detail: null }
+  if (data.conseguiu_emitir_certidao_negativa === false) {
+    return { status: 'positiva', detail: text(data.mensagem) ?? 'Não foi possível emitir certidão negativa.' }
+  }
+  return { status: 'erro', detail: text(data.mensagem) ?? 'Resposta do fornecedor sem situação reconhecida.' }
+}
+
+// ---------- Fornecedor ----------
+
+async function callInfosimples(
+  type: CertidaoTipo,
+  document: string,
+  documentType: 'cpf' | 'cnpj',
+): Promise<InfosimplesResponse> {
+  const provider = PROVIDERS[type]
+  if (!provider) throw new HttpError(400, `Certidão "${type}" ainda não disponível.`)
+
+  const token = Deno.env.get('INFOSIMPLES_TOKEN')
+  if (!token) throw new HttpError(500, 'INFOSIMPLES_TOKEN não configurado nos Secrets da função.')
+
+  const body = new URLSearchParams({
+    token,
+    timeout: String(PROVIDER_TIMEOUT_SECONDS),
+    [documentType]: document,
+    ...provider.extraParams,
+  })
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), (PROVIDER_TIMEOUT_SECONDS + 10) * 1000)
+  try {
+    const response = await fetch(`${INFOSIMPLES_BASE}/${provider.path}`, {
+      method: 'POST',
+      body,
+      signal: controller.signal,
+    })
+    const result = (await response.json()) as InfosimplesResponse
+    if (result.code === 601) {
+      throw new HttpError(500, 'Token da Infosimples inválido. Confira INFOSIMPLES_TOKEN.')
+    }
+    return result
+  } catch (error) {
+    if (error instanceof HttpError) throw error
+    return {
+      code: 0,
+      code_message:
+        error instanceof DOMException && error.name === 'AbortError'
+          ? 'O site do órgão demorou demais para responder. Tente novamente.'
+          : 'Falha de comunicação com o fornecedor de certidões.',
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function storeReceipt(
+  admin: SupabaseClient,
+  url: string | undefined,
+  path: string,
+): Promise<{ path: string; contentType: string } | null> {
+  if (!url) return null
+  try {
+    const response = await fetch(url)
+    if (!response.ok) return null
+    const contentType = response.headers.get('content-type')?.split(';')[0] ?? 'application/pdf'
+    const extension = contentType.includes('pdf') ? 'pdf' : contentType.includes('html') ? 'html' : 'bin'
+    const fullPath = `${path}.${extension}`
+    const { error } = await admin.storage
+      .from(BUCKET)
+      .upload(fullPath, await response.arrayBuffer(), { contentType, upsert: true })
+    return error ? null : { path: fullPath, contentType }
+  } catch {
+    return null
+  }
+}
+
+async function issueOne(
+  admin: SupabaseClient,
+  user: User,
+  input: {
+    type: CertidaoTipo
+    document: string
+    documentType: 'cpf' | 'cnpj'
+    holderName: string | null
+    proposalId: string | null
+  },
+): Promise<CertidaoRow> {
+  const provider = PROVIDERS[input.type]!
+  const result = await callInfosimples(input.type, input.document, input.documentType)
+  const id = crypto.randomUUID()
+  const data = result.data?.[0] ?? {}
+  const ok = result.code === 200 && result.data && result.data.length > 0
+
+  let status: CertidaoSituacao = 'erro'
+  let detail: string | null = [result.code_message, ...(result.errors ?? [])].filter(Boolean).join(' — ')
+  let issuedAt: string | null = null
+  let expiresAt: string | null = null
+  let receipt: { path: string; contentType: string } | null = null
+
+  if (ok) {
+    const classified = classify(input.type, data)
+    status = classified.status
+    detail = classified.detail
+    issuedAt =
+      firstDate(data, ['emissao_data', 'normalizado_expedicao', 'expedicao', 'validade_inicio_data', 'normalizado_consulta_datahora', 'consulta_datahora', 'datahora']) ??
+      new Date().toISOString()
+    expiresAt =
+      firstDate(data, ['validade_data', 'normalizado_validade', 'validade_fim_data', 'validade']) ??
+      (status === 'erro' ? null : addDays(issuedAt, provider.validityDays))
+    receipt = await storeReceipt(admin, result.site_receipts?.[0], `${user.id}/${id}`)
+  }
+
+  const row = {
+    id,
+    type: input.type,
+    document: input.document,
+    document_type: input.documentType,
+    holder_name: input.holderName ?? text(data.nome) ?? text(data.razao_social),
+    status,
+    status_detail: detail || null,
+    control_code: text(data.certidao_codigo) ?? text(data.crf),
+    issued_at: issuedAt,
+    expires_at: expiresAt,
+    pdf_path: receipt?.path ?? null,
+    pdf_content_type: receipt?.contentType ?? null,
+    proposal_id: input.proposalId,
+    requested_by: user.id,
+    requested_by_name:
+      (user.user_metadata?.full_name as string | undefined) ??
+      (user.user_metadata?.name as string | undefined) ??
+      user.email ??
+      null,
+    provider_code: result.code,
+    provider_price: result.header?.price ? Number(result.header.price) : null,
+    provider_response: ok ? data : { code: result.code, code_message: result.code_message, errors: result.errors },
+  }
+
+  const { data: saved, error } = await admin.from('certidoes').insert(row).select().single()
+  if (error) throw new HttpError(500, `Falha ao salvar certidão: ${error.message}`)
+  return saved as CertidaoRow
+}
+
+// ---------- Ações ----------
+
+async function handleList(admin: SupabaseClient, user: User, body: Record<string, unknown>) {
+  const page = Math.max(1, Number(body.page) || 1)
+  const pageSize = Math.min(100, Math.max(1, Number(body.pageSize) || 50))
+  let query = admin.from('certidoes').select('*', { count: 'exact' })
+
+  if (!isAdmin(user)) query = query.eq('requested_by', user.id)
+  const document = onlyDigits(body.document)
+  if (document) query = query.like('document', `%${document}%`)
+  if (typeof body.proposalId === 'string' && body.proposalId) query = query.eq('proposal_id', body.proposalId)
+
+  const { data, count, error } = await query
+    .order('created_at', { ascending: false })
+    .range((page - 1) * pageSize, page * pageSize - 1)
+  if (error) throw new HttpError(500, error.message)
+
+  return { items: (data as CertidaoRow[]).map(toApi), total: count ?? 0, page, pageSize }
+}
+
+async function handleRequest(admin: SupabaseClient, user: User, body: Record<string, unknown>) {
+  const document = onlyDigits(body.document)
+  const documentType = document.length === 11 ? 'cpf' : document.length === 14 ? 'cnpj' : null
+  if (!documentType) throw new HttpError(400, 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).')
+
+  const types = Array.isArray(body.types)
+    ? [...new Set(body.types.filter((type): type is CertidaoTipo => typeof type === 'string' && type in PROVIDERS))]
+    : []
+  if (types.length === 0) throw new HttpError(400, 'Selecione ao menos uma certidão disponível.')
+
+  const holderName = typeof body.holderName === 'string' && body.holderName.trim() ? body.holderName.trim() : null
+  const proposalId = typeof body.proposalId === 'string' && body.proposalId ? body.proposalId : null
+  const forceRefresh = body.forceRefresh === true
+
+  const reused: CertidaoRow[] = []
+  const toIssue: CertidaoTipo[] = []
+
+  for (const type of types) {
+    if (forceRefresh) {
+      toIssue.push(type)
+      continue
+    }
+    const { data } = await admin
+      .from('certidoes')
+      .select('*')
+      .eq('document', document)
+      .eq('type', type)
+      .neq('status', 'erro')
+      .gte('expires_at', new Date().toISOString())
+      .order('created_at', { ascending: false })
+      .limit(1)
+    const existing = (data as CertidaoRow[] | null)?.[0]
+    if (existing) reused.push(existing)
+    else toIssue.push(type)
+  }
+
+  const issued = await Promise.all(
+    toIssue.map((type) => issueOne(admin, user, { type, document, documentType, holderName, proposalId })),
+  )
+
+  return {
+    items: [...reused, ...issued].map(toApi),
+    reusedIds: reused.map((row) => row.id),
+  }
+}
+
+async function handleDownload(admin: SupabaseClient, user: User, body: Record<string, unknown>) {
+  if (typeof body.id !== 'string') throw new HttpError(400, 'Informe a certidão.')
+  const { data } = await admin.from('certidoes').select('*').eq('id', body.id).maybeSingle()
+  const row = data as CertidaoRow | null
+  if (!row || (!isAdmin(user) && row.requested_by !== user.id)) {
+    throw new HttpError(404, 'Certidão não encontrada.')
+  }
+  if (!row.pdf_path) throw new HttpError(404, 'Esta certidão não tem arquivo.')
+
+  const { data: signed, error } = await admin.storage.from(BUCKET).createSignedUrl(row.pdf_path, 120)
+  if (error || !signed) throw new HttpError(500, 'Não foi possível gerar o link do arquivo.')
+
+  const extension = row.pdf_path.split('.').pop() ?? 'pdf'
+  return { url: signed.signedUrl, filename: `certidao-${row.type}-${row.document}.${extension}` }
+}
+
+Deno.serve(async (request) => {
+  if (request.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS })
+  if (request.method !== 'POST') return json({ error: 'Método não permitido.' }, 405)
+
+  try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!
+    const authHeader = request.headers.get('Authorization') ?? ''
+    const userClient = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { Authorization: authHeader } },
+    })
+    const { data: { user } } = await userClient.auth.getUser()
+    if (!user) throw new HttpError(401, 'Sessão expirada. Faça login novamente.')
+
+    const admin = createClient(supabaseUrl, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+
+    switch (body.action) {
+      case 'list':
+        return json(await handleList(admin, user, body))
+      case 'request':
+        return json(await handleRequest(admin, user, body))
+      case 'download':
+        return json(await handleDownload(admin, user, body))
+      default:
+        throw new HttpError(400, 'Ação inválida.')
+    }
+  } catch (error) {
+    const status = error instanceof HttpError ? error.status : 500
+    const message = error instanceof Error ? error.message : 'Erro inesperado.'
+    console.error('[certidoes]', status, message)
+    return json({ error: message }, status)
+  }
+})

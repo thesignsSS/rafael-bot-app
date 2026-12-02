@@ -160,7 +160,7 @@ interface ImportMetaEnv {
 - Permissionamento: perfil atual carregado de `GET /api/me`; normalização em `src/lib/auth/roles.ts`; guards via `ProtectedRoute` com `allowedRoles` opcional.
 - Design system: [DESIGN.md](DESIGN.md); tokens em `src/index.css`.
 - Ao implementar o bot: documentar endpoints e contratos em `docs/ESTADO-ATUAL.md`.
-- Certidões (`/certidoes`): usa dados simulados enquanto `VITE_CERTIDOES_MOCK` não for `false`. A consulta real deve ficar no servidor do bot (fornecedor pago, token só no servidor); contrato em [docs/ESTADO-ATUAL.md](docs/ESTADO-ATUAL.md#contrato-de-certidões).
+- Certidões (`/certidoes`): consulta real na Edge Function do Supabase `supabase/functions/certidoes` (Deno), que chama a Infosimples com o segredo `INFOSIMPLES_TOKEN` (Supabase → Edge Functions → Secrets, nunca no frontend). SQL da tabela/bucket em `supabase/migrations/`. Usa dados simulados enquanto `VITE_CERTIDOES_MOCK` não for `false`. `supabase/` fica fora do `tsc` do app (Deno); o ESLint cobre o arquivo. Ativação e contrato em [docs/ESTADO-ATUAL.md](docs/ESTADO-ATUAL.md#contrato-de-certidões).
 
 ## Auth e permissionamento
 

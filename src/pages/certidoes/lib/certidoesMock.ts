@@ -9,6 +9,7 @@
 import type {
   Certidao,
   CertidaoSituacao,
+  CertidaoTipo,
   CertidoesListResponse,
   RequestCertidoesPayload,
   RequestCertidoesResponse,
@@ -36,8 +37,11 @@ function randomId() {
     : `mock-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-function situationFor(document: string): CertidaoSituacao {
+function situationFor(document: string, type: CertidaoTipo): CertidaoSituacao {
   const lastDigit = onlyDigits(document).slice(-1)
+  if (type === 'fgts' && lastDigit !== '7') {
+    return lastDigit === '9' ? 'irregular' : 'regular'
+  }
   if (lastDigit === '9') return 'positiva'
   if (lastDigit === '8') return 'positiva_efeito_negativa'
   if (lastDigit === '7') return 'erro'
@@ -50,7 +54,7 @@ function buildCertidao(
     proposalId?: string | null
   },
 ): Certidao {
-  const status = situationFor(partial.document)
+  const status = situationFor(partial.document, partial.type)
   const validity =
     CERTIDAO_CATALOG.find((item) => item.type === partial.type)?.defaultValidityDays ?? 30
   const isError = status === 'erro'
@@ -64,7 +68,7 @@ function buildCertidao(
     status,
     statusDetail: isError
       ? 'O site do órgão não respondeu. Tente novamente mais tarde.'
-      : status === 'positiva'
+      : status === 'positiva' || status === 'irregular'
         ? 'Constam pendências em nome do contribuinte.'
         : null,
     controlCode: isError
