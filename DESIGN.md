@@ -196,3 +196,7 @@ The shape language is consistent and "Rounded," using a base radius of 8px (0.5r
 
 ### File Uploaders
 - A dashed border container with a central icon and "drag and drop" instructions. Use a lighter tint of the primary color for the background to indicate a drop zone.
+
+### Status de resposta de e-mail (Histórico de envios)
+- Cada linha do histórico tem, à direita, um botão-ícone redondo com tooltip (`bg-inverse-surface`, aparece em hover/foco): `mark_email_read` com `primary` (respondido, abre o modal da resposta), `schedule` cinza `on-surface-variant` (aguardando) e `timer_off` âmbar (sem resposta há mais de 5 dias; pode enviar novo e-mail).
+- O modal da resposta usa portal, fecha com Escape/overlay e mostra De, Recebida em, Assunto e o texto com `whitespace-pre-wrap`. Cores só por tokens, para funcionar em todos os temas.

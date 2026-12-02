@@ -5,6 +5,7 @@ import {
 } from '../../types/proposal-status'
 import { getProfileAvatarUrl } from '../../../../lib/profile-avatar'
 import { Icon } from '../../../../components/ui/Icon'
+import { isEmailReplyComment } from '../../lib/proposalEmailStatus'
 
 type ProposalTimelineSectionProps = {
   proposalCode: string
@@ -74,6 +75,15 @@ function resolveCommentEvent(
       description: comment.message || `A proposta ${proposalCode} foi reenviada para análise.`,
       tone: 'resubmission',
       icon: 'refresh',
+    }
+  }
+
+  if (isEmailReplyComment(comment)) {
+    return {
+      title: 'Resposta de e-mail recebida',
+      description: comment.message.split('\n')[0] ?? comment.message,
+      tone: 'audit',
+      icon: 'mark_email_read',
     }
   }
 

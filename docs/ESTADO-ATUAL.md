@@ -177,6 +177,9 @@ flowchart LR
 
 - A área de modelos de e-mail para administradores inclui `Autorizar QV`, `Desbloquear Cadastro` e `Vincular imóvel`. Este último usa o assunto `vincular imóvel`, preenche o Código do Imóvel quando registrado no `formData` e inclui o CCA `000635448`; o corpo permanece editável antes do envio.
 
+- O `Histórico de envios` de e-mails consulta `GET /api/proposals/:id/emails?brokerUserId=` e mostra, em cada envio, ícone de status (respondido / aguardando / expirado após 5 dias). Se o endpoint falhar, o status é calculado pela idade do envio. Clicar no ícone de respondido abre modal com a resposta formatada.
+- Respostas de e-mail (autor `Resposta por e-mail`) não aparecem mais na aba de comentários; só na linha do tempo, como `Resposta de e-mail recebida`.
+
 ### Solicitações de Engenharia
 
 - A própria tela de dados do detalhe da solicitação concentra a lista `Documentos Anexados`, onde é possível anexar arquivos, comentar, visualizar, baixar, excluir e renomear documentos, respeitando a permissão de edição da solicitação.

@@ -35,6 +35,7 @@ import { useProposalDetailPage } from '../hooks/useProposalDetailPage'
 import { normalizeProposalStatus } from '../types/proposal-status'
 import type { ProposalCommentScope } from '../types/proposal-detail'
 import { Icon } from '../../../components/ui/Icon'
+import { isEmailReplyComment } from '../lib/proposalEmailStatus'
 
 type MainDetailTab =
   | 'dados_proposta'
@@ -151,7 +152,9 @@ export default function ProposalDetailPage() {
   const normalizedStatus = normalizeProposalStatus(proposal?.status)
   const commentsForScope = (scope: ProposalCommentScope) =>
     proposal?.comments.filter((comment) => comment.scope === scope) ?? []
-  const proposalComments = commentsForScope('proposal')
+  const proposalComments = commentsForScope('proposal').filter(
+    (comment) => !isEmailReplyComment(comment),
+  )
   const hasIncomeValidationStep =
     normalizedStatus === 'validacao_renda' ||
     normalizedStatus === 'renda_validada' ||
