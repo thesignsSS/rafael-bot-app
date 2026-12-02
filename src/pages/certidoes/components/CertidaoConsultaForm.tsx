@@ -43,7 +43,22 @@ export function CertidaoConsultaForm({ form }: CertidaoConsultaFormProps) {
             value={form.holderName}
             onChange={(event) => form.setHolderName(event.target.value)}
           />
+          {form.needsBirthDate ? (
+            <TextField
+              label="Data de nascimento do titular"
+              type="date"
+              max={new Date().toISOString().slice(0, 10)}
+              value={form.birthDate}
+              onChange={(event) => form.setBirthDate(event.target.value)}
+              error={form.birthDateError ?? undefined}
+            />
+          ) : null}
         </div>
+        {form.needsBirthDate ? (
+          <p className="mt-2 text-body-sm text-on-surface-variant">
+            A Receita Federal exige a data de nascimento para emitir a certidão de CPF.
+          </p>
+        ) : null}
 
         <fieldset className="mt-6">
           <div className="mb-3 flex items-center justify-between gap-3">

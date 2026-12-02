@@ -13,6 +13,7 @@ import {
   detectDocumentType,
   formatCpfCnpj,
   onlyDigits,
+  validateBirthDate,
   validateDocument,
 } from '../lib/document'
 import type { Certidao, CertidaoTipo } from '../types/certidao'
@@ -25,6 +26,8 @@ export function useCertidoesPage() {
   const [document, setDocumentState] = useState('')
   const [documentError, setDocumentError] = useState<string | null>(null)
   const [holderName, setHolderName] = useState('')
+  const [birthDate, setBirthDateState] = useState('')
+  const [birthDateError, setBirthDateError] = useState<string | null>(null)
   const [selectedTypes, setSelectedTypes] = useState<CertidaoTipo[]>(
     getCatalogFor('cpf', isCertidoesMockEnabled).map((item) => item.type),
   )
@@ -44,6 +47,13 @@ export function useCertidoesPage() {
     () => getCatalogFor(documentType, isCertidoesMockEnabled),
     [documentType],
   )
+
+  const needsBirthDate = documentType === 'cpf' && selectedTypes.includes('federal')
+
+  const setBirthDate = (value: string) => {
+    setBirthDateState(value)
+    setBirthDateError(null)
+  }
 
   const setDocument = (value: string) => {
     const formatted = formatCpfCnpj(value)
@@ -115,9 +125,12 @@ export function useCertidoesPage() {
     const nextTypesError =
       applicableTypes.length === 0 ? 'Selecione ao menos uma certidão.' : null
 
+    const nextBirthDateError = needsBirthDate ? validateBirthDate(birthDate) : null
+
     setDocumentError(nextDocumentError)
     setTypesError(nextTypesError)
-    if (nextDocumentError || nextTypesError || !userId) return
+    setBirthDateError(nextBirthDateError)
+    if (nextDocumentError || nextTypesError || nextBirthDateError || !userId) return
 
     setIsSubmitting(true)
     try {
@@ -125,6 +138,7 @@ export function useCertidoesPage() {
         document: onlyDigits(document),
         documentType,
         holderName: holderName.trim() || undefined,
+        birthDate: needsBirthDate ? birthDate : undefined,
         types: applicableTypes,
         forceRefresh,
       })
@@ -193,6 +207,10 @@ export function useCertidoesPage() {
       documentError,
       documentType,
       holderName,
+      birthDate,
+      birthDateError,
+      needsBirthDate,
+      setBirthDate,
       availableTypes,
       selectedTypes,
       typesError,

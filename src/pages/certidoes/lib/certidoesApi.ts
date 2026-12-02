@@ -91,11 +91,12 @@ export async function downloadCertidao(certidao: Certidao): Promise<CertidaoDown
     return downloadCertidaoMock(certidao)
   }
 
-  const { url, filename } = await invokeCertidoes<{ url: string; filename: string }>({
-    action: 'download',
-    id: certidao.id,
-  })
-  const response = await fetch(url)
-  if (!response.ok) throw new Error('Não foi possível baixar o arquivo da certidão.')
-  return { blob: await response.blob(), filename }
+  // A função devolve o arquivo em base64 (ver handleDownload na Edge Function).
+  const { filename, contentType, base64 } = await invokeCertidoes<{
+    filename: string
+    contentType: string
+    base64: string
+  }>({ action: 'download', id: certidao.id })
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+  return { blob: new Blob([bytes], { type: contentType }), filename }
 }

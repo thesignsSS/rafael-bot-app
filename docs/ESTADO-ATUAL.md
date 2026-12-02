@@ -192,7 +192,7 @@ flowchart LR
 ### Certidões (`/certidoes`, protegida)
 
 - Item **Certidões** no menu lateral, disponível para qualquer usuário logado.
-- Formulário de consulta: CPF ou CNPJ (máscara automática e validação dos dígitos verificadores), nome do titular opcional e seleção das certidões. O FGTS (CRF) só aparece para CNPJ.
+- Formulário de consulta: CPF ou CNPJ (máscara automática e validação dos dígitos verificadores), nome do titular opcional e seleção das certidões. O FGTS (CRF) só aparece para CNPJ. **Data de nascimento** aparece (e é obrigatória) quando o documento é CPF e a Federal está marcada: a Receita exige o parâmetro `birthdate` (aaaa-mm-dd) na consulta por CPF. A data não é salva no banco.
 - Certidões integradas: **Federal** (Receita/PGFN), **Trabalhista** (CNDT/TST) e **FGTS** (CRF). Estadual e Municipal existem no catálogo (`supported: false`) e só aparecem no modo simulação, até a cobertura das SEFAZ/prefeituras ser confirmada na Infosimples. Catálogo em `src/pages/certidoes/lib/certidoesCatalog.ts`.
 - **Reaproveitamento:** a função devolve certidões ainda válidas do histórico (mesmo documento e tipo, `expires_at` no futuro, status ≠ `erro`) em vez de pagar nova consulta. A opção "Emitir de novo mesmo se houver certidão válida" envia `forceRefresh: true`. Federal e FGTS também pedem `preferencia_emissao=2via` à Infosimples.
 - Histórico com filtro por CPF/CNPJ, situação colorida, código de controle, data de emissão, validade ("vence em X dias" a partir de 15 dias do vencimento; "Vencida" depois) e download do PDF. O botão "Emitir novamente" aparece para certidões com erro ou perto de vencer.
@@ -200,7 +200,7 @@ flowchart LR
 - **Modo simulação:** com `VITE_CERTIDOES_MOCK` diferente de `false` (padrão), a tela usa dados fictícios de `certidoesMock.ts`, com aviso na tela. A situação depende do último dígito do documento: `9` positiva (FGTS: irregular), `8` positiva com efeito de negativa, `7` erro, demais negativa (FGTS: regular).
 - **Arquitetura:** tela → Edge Function `certidoes` do Supabase → Infosimples. O token fica só nos Secrets da função (`INFOSIMPLES_TOKEN`); resultados na tabela `public.certidoes` e arquivos no bucket privado `certidoes`.
 - **Por quê no Supabase e não no servidor do bot:** o acesso ao servidor do bot (repositório e Dokploy) não estava disponível na implantação, e o Supabase do Effectus (self-hosted da The Signs Solution) já é usado para auth. A tela só conhece a interface `list` / `request` / `download`; mover para o bot no futuro exige trocar só `certidoesApi.ts`.
-- **Pendente:** aba de certidões no detalhe da proposta (usando `proposalId`), disparo automático por etapa, Estadual/Municipal e campo de data de nascimento caso a Infosimples exija para CPF na Federal.
+- **Pendente:** aba de certidões no detalhe da proposta (usando `proposalId`), disparo automático por etapa, Estadual/Municipal.
 
 #### Como ativar a consulta real
 
@@ -338,17 +338,18 @@ Edge Function do Supabase `certidoes` (`supabase/functions/certidoes/index.ts`),
   "document": "52998224725",
   "documentType": "cpf",
   "holderName": "Maria Exemplo da Silva",
+  "birthDate": "1985-04-10",
   "types": ["federal", "trabalhista"],
   "proposalId": "opcional",
   "forceRefresh": false
 }
 ```
 
-`types` aceitos pela função: `federal` | `trabalhista` | `fgts` (os demais são ignorados). Resposta: `{ "items": Certidao[], "reusedIds": string[] }`, em que `reusedIds` lista as certidões devolvidas do histórico sem nova consulta. As consultas novas rodam em paralelo; a chamada pode levar até ~2 min (timeout de 100 s por consulta na Infosimples).
+`types` aceitos pela função: `federal` | `trabalhista` | `fgts` (os demais são ignorados). `birthDate` (aaaa-mm-dd) é obrigatório quando `documentType` é `cpf` e a Federal precisa ser emitida (não reaproveitada); sem ele a função responde 400. Resposta: `{ "items": Certidao[], "reusedIds": string[] }`, em que `reusedIds` lista as certidões devolvidas do histórico sem nova consulta. As consultas novas rodam em paralelo; a chamada pode levar até ~2 min (timeout de 100 s por consulta na Infosimples).
 
 **`{ "action": "list", "document"?, "proposalId"?, "page"?, "pageSize"? }`** — histórico. Resposta: `{ items, total, page, pageSize }`. `document` filtra por dígitos (contém). Corretor vê as que pediu; admin (`app_metadata.role = "admin"`) vê todas.
 
-**`{ "action": "download", "id" }`** — `{ "url", "filename" }`, com URL assinada do bucket válida por 120 s. O arquivo é o comprovante devolvido pela Infosimples (`site_receipts[0]`), normalmente PDF.
+**`{ "action": "download", "id" }`** — `{ "filename", "contentType", "base64" }` com o conteúdo do arquivo. O arquivo é o comprovante devolvido pela Infosimples (`site_receipts[0]`), normalmente PDF. **Por que base64 e não URL assinada:** no Supabase self-hosted a URL assinada sai com o endereço interno do servidor (ex.: `http://kong:8000`), que o navegador não alcança.
 
 Objeto `Certidao`:
 
@@ -373,7 +374,7 @@ Mapeamento da Infosimples (`https://api.infosimples.com/api/v2/consultas/<servi�
 
 | Tipo | Serviço | Situação a partir de |
 |------|---------|----------------------|
-| `federal` | `receita-federal/pgfn` | `tipo` (Negativa / Positiva / Positiva com Efeitos de Negativa); fallback `conseguiu_emitir_certidao_negativa` |
+| `federal` | `receita-federal/pgfn` (+ `birthdate` para CPF) | `tipo` (Negativa / Positiva / Positiva com Efeitos de Negativa); fallback `conseguiu_emitir_certidao_negativa` |
 | `trabalhista` | `tribunal/tst/cndt` | `conseguiu_emitir_certidao_negativa`; "efeito" no texto → positiva com efeito de negativa |
 | `fgts` | `caixa/regularidade` | `situacao` (Regular / Irregular) |
 
