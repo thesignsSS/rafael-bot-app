@@ -46,6 +46,8 @@ export type RequestCertidoesPayload = {
   document: string
   documentType: DocumentType
   holderName?: string
+  /** aaaa-mm-dd. Obrigatória para emitir a Federal de CPF (exigência da Receita). */
+  birthDate?: string
   types: CertidaoTipo[]
   proposalId?: string
   /** Quando true, ignora certidões ainda válidas e força nova emissão. */

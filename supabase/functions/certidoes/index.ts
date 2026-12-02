@@ -7,7 +7,7 @@
 // Ações (campo `action` do body):
 //   - "list":     histórico (filtros: document, proposalId, page, pageSize)
 //   - "request":  emite/reaproveita certidões (document, documentType, types, ...)
-//   - "download": URL assinada do PDF (id)
+//   - "download": conteúdo do arquivo em base64 (id)
 // Contrato completo em docs/ESTADO-ATUAL.md#contrato-de-certidões.
 
 import { createClient, type SupabaseClient, type User } from 'npm:@supabase/supabase-js@2'
@@ -146,6 +146,24 @@ function firstDate(data: Record<string, unknown>, keys: string[]) {
   return null
 }
 
+/** aaaa-mm-dd, data real, entre 1900 e hoje. */
+function isValidBirthDate(value: string) {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return false
+  return Number(match[1]) >= 1900 && date.getTime() <= Date.now()
+}
+
+function toBase64(bytes: Uint8Array) {
+  let binary = ''
+  const chunkSize = 0x8000
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize))
+  }
+  return btoa(binary)
+}
+
 function addDays(iso: string, days: number) {
   const date = new Date(iso)
   date.setDate(date.getDate() + days)
@@ -187,6 +205,7 @@ async function callInfosimples(
   type: CertidaoTipo,
   document: string,
   documentType: 'cpf' | 'cnpj',
+  extraParams: Record<string, string> = {},
 ): Promise<InfosimplesResponse> {
   const provider = PROVIDERS[type]
   if (!provider) throw new HttpError(400, `Certidão "${type}" ainda não disponível.`)
@@ -199,6 +218,7 @@ async function callInfosimples(
     timeout: String(PROVIDER_TIMEOUT_SECONDS),
     [documentType]: document,
     ...provider.extraParams,
+    ...extraParams,
   })
 
   const controller = new AbortController()
@@ -258,10 +278,16 @@ async function issueOne(
     documentType: 'cpf' | 'cnpj'
     holderName: string | null
     proposalId: string | null
+    birthDate: string | null
   },
 ): Promise<CertidaoRow> {
   const provider = PROVIDERS[input.type]!
-  const result = await callInfosimples(input.type, input.document, input.documentType)
+  // A Receita exige a data de nascimento (aaaa-mm-dd) na consulta por CPF.
+  const extraParams: Record<string, string> =
+    input.type === 'federal' && input.documentType === 'cpf' && input.birthDate
+      ? { birthdate: input.birthDate }
+      : {}
+  const result = await callInfosimples(input.type, input.document, input.documentType, extraParams)
   const id = crypto.randomUUID()
   const data = result.data?.[0] ?? {}
   const ok = result.code === 200 && result.data && result.data.length > 0
@@ -371,8 +397,23 @@ async function handleRequest(admin: SupabaseClient, user: User, body: Record<str
     else toIssue.push(type)
   }
 
+  const birthDate = typeof body.birthDate === 'string' ? body.birthDate.trim() : ''
+  const needsBirthDate = documentType === 'cpf' && toIssue.includes('federal')
+  if (needsBirthDate && !isValidBirthDate(birthDate)) {
+    throw new HttpError(400, 'Informe a data de nascimento do titular para emitir a Certidão Federal de CPF.')
+  }
+
   const issued = await Promise.all(
-    toIssue.map((type) => issueOne(admin, user, { type, document, documentType, holderName, proposalId })),
+    toIssue.map((type) =>
+      issueOne(admin, user, {
+        type,
+        document,
+        documentType,
+        holderName,
+        proposalId,
+        birthDate: needsBirthDate ? birthDate : null,
+      }),
+    ),
   )
 
   return {
@@ -390,11 +431,18 @@ async function handleDownload(admin: SupabaseClient, user: User, body: Record<st
   }
   if (!row.pdf_path) throw new HttpError(404, 'Esta certidão não tem arquivo.')
 
-  const { data: signed, error } = await admin.storage.from(BUCKET).createSignedUrl(row.pdf_path, 120)
-  if (error || !signed) throw new HttpError(500, 'Não foi possível gerar o link do arquivo.')
+  // Devolve o arquivo em base64 em vez de URL assinada: no Supabase self-hosted
+  // a URL assinada sai com o endereço interno do servidor (ex.: http://kong:8000),
+  // que o navegador não alcança.
+  const { data: file, error } = await admin.storage.from(BUCKET).download(row.pdf_path)
+  if (error || !file) throw new HttpError(500, 'Não foi possível ler o arquivo da certidão.')
 
   const extension = row.pdf_path.split('.').pop() ?? 'pdf'
-  return { url: signed.signedUrl, filename: `certidao-${row.type}-${row.document}.${extension}` }
+  return {
+    filename: `certidao-${row.type}-${row.document}.${extension}`,
+    contentType: row.pdf_content_type ?? file.type ?? 'application/pdf',
+    base64: toBase64(new Uint8Array(await file.arrayBuffer())),
+  }
 }
 
 Deno.serve(async (request) => {

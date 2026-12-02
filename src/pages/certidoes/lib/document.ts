@@ -78,6 +78,18 @@ export function validateDocument(value: string): string | null {
   return 'Digite um CPF (11 dígitos) ou CNPJ (14 dígitos).'
 }
 
+/** Valida data de nascimento no formato do `<input type="date">` (aaaa-mm-dd). */
+export function validateBirthDate(value: string): string | null {
+  if (!value) return 'Informe a data de nascimento.'
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  const date = new Date(`${value}T00:00:00`)
+  if (!match || Number.isNaN(date.getTime())) return 'Data de nascimento inválida.'
+  if (Number(match[1]) < 1900 || date.getTime() > Date.now()) {
+    return 'Data de nascimento inválida.'
+  }
+  return null
+}
+
 /** Exibe o documento mascarado parcialmente (LGPD) em listas. */
 export function maskDocumentForList(document: string) {
   const formatted = formatCpfCnpj(document)
