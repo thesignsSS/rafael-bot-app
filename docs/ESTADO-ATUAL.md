@@ -375,6 +375,8 @@ Mapeamento da Infosimples (`https://api.infosimples.com/api/v2/consultas/<servi�
 | Tipo | Serviço | Situação a partir de |
 |------|---------|----------------------|
 | `federal` | `receita-federal/pgfn` (+ `birthdate` para CPF) | `tipo` (Negativa / Positiva / Positiva com Efeitos de Negativa); fallback `conseguiu_emitir_certidao_negativa` |
+
+**Novas tentativas e tempo limite.** Cada chamada à Infosimples tem até 60 s (`PROVIDER_TIMEOUT_SECONDS`). Na Federal, se a primeira chamada (com `preferencia_emissao=2via`) falhar por problema no site de origem (códigos 605/609/615 ou mensagens como "tentativas ... excedidas"), a função tenta uma vez emitindo direto, sem `preferencia_emissao`. Motivo: houve casos de "Tentativas de consultar o site ou aplicativo de origem excedidas" com o site da Receita funcionando para emissão manual. Erros desse tipo aparecem para o usuário como "O site do órgão não respondeu para o robô de consulta (...). Tente novamente em alguns minutos." As duas tentativas cabem no `read_timeout` de 150 s do Kong, desde que o `workerTimeoutMs` de `volumes/functions/main/index.ts` no servidor seja de pelo menos 150 s (o padrão do Supabase é 60 s; ver [DEPLOY-SUPABASE.md](DEPLOY-SUPABASE.md)).
 | `trabalhista` | `tribunal/tst/cndt` | `conseguiu_emitir_certidao_negativa`; "efeito" no texto → positiva com efeito de negativa |
 | `fgts` | `caixa/regularidade` | `situacao` (Regular / Irregular) |
 | `estadual` | `sefaz/ce/certidao-debitos` (só Ceará) | `conseguiu_emitir_certidao_negativa` + `mensagem`; validade em `validade_data` |

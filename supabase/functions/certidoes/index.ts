@@ -52,7 +52,22 @@ type InfosimplesResponse = {
 }
 
 const INFOSIMPLES_BASE = 'https://api.infosimples.com/api/v2/consultas'
-const PROVIDER_TIMEOUT_SECONDS = 100
+/**
+ * Tempo máximo (s) que a Infosimples tem por tentativa. Cabe duas tentativas no
+ * limite do gateway (Kong `read_timeout` 150 s) e do worker (`workerTimeoutMs`
+ * em `functions/main/index.ts`, que precisa ser >= 150 s no servidor).
+ */
+const PROVIDER_TIMEOUT_SECONDS = 60
+
+/**
+ * Falhas do lado do site de origem (robô bloqueado, site lento/fora do ar).
+ * Para essas vale tentar de novo; para erro de dado (CPF, data) não.
+ */
+function isTransientProviderError(result: InfosimplesResponse) {
+  if (result.code === 0 || result.code === 605 || result.code === 609 || result.code === 615) return true
+  const message = [result.code_message, ...(result.errors ?? [])].join(' ').toLowerCase()
+  return /excedid|indispon|instáve|instave|demorou|timeout|tempo limite/.test(message)
+}
 const BUCKET = 'certidoes'
 
 /** Serviços da Infosimples por tipo. Tipos ausentes ainda não são suportados. */
@@ -209,6 +224,7 @@ async function callInfosimples(
   document: string,
   documentType: 'cpf' | 'cnpj',
   extraParams: Record<string, string> = {},
+  omitParams: string[] = [],
 ): Promise<InfosimplesResponse> {
   const provider = PROVIDERS[type]
   if (!provider) throw new HttpError(400, `Certidão "${type}" ainda não disponível.`)
@@ -223,6 +239,7 @@ async function callInfosimples(
     ...provider.extraParams,
     ...extraParams,
   })
+  for (const name of omitParams) body.delete(name)
 
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), (PROVIDER_TIMEOUT_SECONDS + 10) * 1000)
@@ -311,13 +328,22 @@ async function issueOne(
     input.type === 'federal' && input.documentType === 'cpf' && input.birthDate
       ? { birthdate: input.birthDate }
       : {}
-  const result = await callInfosimples(input.type, input.document, input.documentType, extraParams)
+  let result = await callInfosimples(input.type, input.document, input.documentType, extraParams)
+  // Federal: o caminho da 2ª via às vezes falha no portal da Receita mesmo com o
+  // site funcionando. Tenta uma vez emitindo direto (sem preferencia_emissao).
+  if (input.type === 'federal' && result.code !== 200 && isTransientProviderError(result)) {
+    console.warn('[certidoes] federal falhou com 2via, tentando emissão direta', result.code, result.code_message)
+    result = await callInfosimples(input.type, input.document, input.documentType, extraParams, ['preferencia_emissao'])
+  }
   const id = crypto.randomUUID()
   const data = result.data?.[0] ?? {}
   const ok = result.code === 200 && result.data && result.data.length > 0
 
   let status: CertidaoSituacao = 'erro'
   let detail: string | null = [result.code_message, ...(result.errors ?? [])].filter(Boolean).join(' — ')
+  if (!ok && isTransientProviderError(result)) {
+    detail = `O site do órgão não respondeu para o robô de consulta (${detail || 'sem detalhe'}). Tente novamente em alguns minutos.`
+  }
   let issuedAt: string | null = null
   let expiresAt: string | null = null
   let receipt: { path: string; contentType: string } | null = null
