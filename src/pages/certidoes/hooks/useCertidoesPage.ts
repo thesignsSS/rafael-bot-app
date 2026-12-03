@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useAuth } from '../../../contexts/auth-context'
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle'
 import { getCatalogFor } from '../lib/certidoesCatalog'
+import { printHtmlAsPdf } from '../lib/printHtmlAsPdf'
 import {
   downloadCertidao,
   fetchCertidoes,
@@ -183,6 +184,12 @@ export function useCertidoesPage() {
     setDownloadingId(certidao.id)
     try {
       const { blob, filename } = await downloadCertidao(certidao)
+      // Alguns órgãos só têm comprovante em HTML: abre a impressão para salvar em PDF.
+      if (blob.type.includes('html')) {
+        await printHtmlAsPdf(blob, filename.replace(/\.html?$/i, ''))
+        toast.info('Na janela de impressão, escolha "Salvar como PDF".')
+        return
+      }
       const url = URL.createObjectURL(blob)
       const link = window.document.createElement('a')
       link.href = url
