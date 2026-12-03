@@ -193,20 +193,20 @@ flowchart LR
 
 - Item **Certidões** no menu lateral, disponível para qualquer usuário logado.
 - Formulário de consulta: CPF ou CNPJ (máscara automática e validação dos dígitos verificadores), nome do titular opcional e seleção das certidões. O FGTS (CRF) só aparece para CNPJ. **Data de nascimento** aparece (e é obrigatória) quando o documento é CPF e a Federal está marcada: a Receita exige o parâmetro `birthdate` (aaaa-mm-dd) na consulta por CPF. A data não é salva no banco.
-- Certidões integradas: **Federal** (Receita/PGFN), **Trabalhista** (CNDT/TST) e **FGTS** (CRF). Estadual e Municipal existem no catálogo (`supported: false`) e só aparecem no modo simulação, até a cobertura das SEFAZ/prefeituras ser confirmada na Infosimples. Catálogo em `src/pages/certidoes/lib/certidoesCatalog.ts`.
+- Certidões integradas: **Federal** (Receita/PGFN), **Trabalhista** (CNDT/TST), **FGTS** (CRF) e **Estadual do Ceará** (CND da SEFAZ-CE, CPF ou CNPJ). O tipo `estadual` aponta só para o Ceará: cada SEFAZ é um serviço diferente na Infosimples, e para outros estados seria preciso escolher a UF no formulário (ou usar a API unificada de CND estadual, que exige certificado digital). Municipal existe no catálogo (`supported: false`) e só aparece no modo simulação. Catálogo em `src/pages/certidoes/lib/certidoesCatalog.ts`.
 - **Reaproveitamento:** a função devolve certidões ainda válidas do histórico (mesmo documento e tipo, `expires_at` no futuro, status ≠ `erro`) em vez de pagar nova consulta. A opção "Emitir de novo mesmo se houver certidão válida" envia `forceRefresh: true`. Federal e FGTS também pedem `preferencia_emissao=2via` à Infosimples.
 - Histórico com filtro por CPF/CNPJ, situação colorida, código de controle, data de emissão, validade ("vence em X dias" a partir de 15 dias do vencimento; "Vencida" depois) e download do PDF. O botão "Emitir novamente" aparece para certidões com erro ou perto de vencer.
 - CPF aparece parcialmente mascarado na lista (`***.982.247-**`), por LGPD.
 - **Modo simulação:** com `VITE_CERTIDOES_MOCK` diferente de `false` (padrão), a tela usa dados fictícios de `certidoesMock.ts`, com aviso na tela. A situação depende do último dígito do documento: `9` positiva (FGTS: irregular), `8` positiva com efeito de negativa, `7` erro, demais negativa (FGTS: regular).
 - **Arquitetura:** tela → Edge Function `certidoes` do Supabase → Infosimples. O token fica só nos Secrets da função (`INFOSIMPLES_TOKEN`); resultados na tabela `public.certidoes` e arquivos no bucket privado `certidoes`.
 - **Por quê no Supabase e não no servidor do bot:** o acesso ao servidor do bot (repositório e Dokploy) não estava disponível na implantação, e o Supabase do Effectus (self-hosted da The Signs Solution) já é usado para auth. A tela só conhece a interface `list` / `request` / `download`; mover para o bot no futuro exige trocar só `certidoesApi.ts`.
-- **Pendente:** aba de certidões no detalhe da proposta (usando `proposalId`), disparo automático por etapa, Estadual/Municipal.
+- **Pendente:** aba de certidões no detalhe da proposta (usando `proposalId`), disparo automático por etapa, Estadual de outros estados, Municipal.
 
 #### Como ativar a consulta real
 
 O Effectus usa o Supabase self-hosted (`https://supabase.thesignssolution.com`). Função e SQL são publicados automaticamente pelo workflow `Supabase deploy` quando `supabase/` muda na `main`; a configuração única (SSH, secrets do GitHub, `INFOSIMPLES_TOKEN`) está em [DEPLOY-SUPABASE.md](DEPLOY-SUPABASE.md). Depois dela:
 
-1. Ativar no painel da Infosimples os serviços `receita-federal/pgfn`, `tribunal/tst/cndt` e `caixa/regularidade`.
+1. Ativar no painel da Infosimples os serviços `receita-federal/pgfn`, `tribunal/tst/cndt`, `caixa/regularidade` e `sefaz/ce/certidao-debitos`.
 2. Rodar o workflow (GitHub → Actions → **Supabase deploy** → Run workflow) ou fazer merge de algo em `supabase/`.
 3. Frontend: build arg `VITE_CERTIDOES_MOCK=false` no Dokploy e novo deploy.
 4. Teste: consultar a Federal de um CPF conhecido; conferir linha em `public.certidoes` (inclui `provider_code`, `provider_price` e `provider_response`) e o arquivo no bucket `certidoes`.
@@ -377,6 +377,7 @@ Mapeamento da Infosimples (`https://api.infosimples.com/api/v2/consultas/<servi�
 | `federal` | `receita-federal/pgfn` (+ `birthdate` para CPF) | `tipo` (Negativa / Positiva / Positiva com Efeitos de Negativa); fallback `conseguiu_emitir_certidao_negativa` |
 | `trabalhista` | `tribunal/tst/cndt` | `conseguiu_emitir_certidao_negativa`; "efeito" no texto → positiva com efeito de negativa |
 | `fgts` | `caixa/regularidade` | `situacao` (Regular / Irregular) |
+| `estadual` | `sefaz/ce/certidao-debitos` (só Ceará) | `conseguiu_emitir_certidao_negativa` + `mensagem`; validade em `validade_data` |
 
 `code` 200 = sucesso; 601 = token inválido (vira erro 500 "confira INFOSIMPLES_TOKEN"); demais códigos viram certidão com `status: "erro"`. A interpretação dos campos foi feita a partir da lista pública de campos de cada serviço; **validar com a primeira consulta real** e ajustar `classify()` na função se necessário.
 
