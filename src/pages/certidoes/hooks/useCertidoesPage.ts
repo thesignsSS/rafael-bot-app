@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useAuth } from '../../../contexts/auth-context'
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle'
 import { getCatalogFor } from '../lib/certidoesCatalog'
+import { htmlToPdf } from '../lib/htmlToPdf'
 import { printHtmlAsPdf } from '../lib/printHtmlAsPdf'
 import {
   downloadCertidao,
@@ -183,12 +184,20 @@ export function useCertidoesPage() {
   const download = async (certidao: Certidao) => {
     setDownloadingId(certidao.id)
     try {
-      const { blob, filename } = await downloadCertidao(certidao)
-      // Alguns órgãos só têm comprovante em HTML: abre a impressão para salvar em PDF.
+      const downloaded = await downloadCertidao(certidao)
+      let { blob, filename } = downloaded
+      // Alguns órgãos só têm comprovante em HTML: converte para PDF no navegador.
       if (blob.type.includes('html')) {
-        await printHtmlAsPdf(blob, filename.replace(/\.html?$/i, ''))
-        toast.info('Na janela de impressão, escolha "Salvar como PDF".')
-        return
+        const baseName = filename.replace(/\.html?$/i, '')
+        try {
+          blob = await htmlToPdf(blob)
+          filename = `${baseName}.pdf`
+        } catch {
+          // Se a conversão falhar, abre a impressão para salvar em PDF.
+          await printHtmlAsPdf(downloaded.blob, baseName)
+          toast.info('Na janela de impressão, escolha "Salvar como PDF".')
+          return
+        }
       }
       const url = URL.createObjectURL(blob)
       const link = window.document.createElement('a')
