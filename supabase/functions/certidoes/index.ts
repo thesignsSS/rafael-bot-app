@@ -67,6 +67,8 @@ const PROVIDERS: Partial<
   },
   trabalhista: { path: 'tribunal/tst/cndt', validityDays: 180 },
   fgts: { path: 'caixa/regularidade', validityDays: 30, extraParams: { preferencia_emissao: '2via' } },
+  // Por enquanto só o Ceará (SEFAZ-CE). Outros estados usam serviços diferentes na Infosimples.
+  estadual: { path: 'sefaz/ce/certidao-debitos', validityDays: 60 },
 }
 
 const CORS_HEADERS = {
@@ -183,6 +185,7 @@ function classify(type: CertidaoTipo, data: Record<string, unknown>): {
 
   // Federal: o campo `tipo` traz "Negativa", "Positiva" ou "Positiva com Efeitos de Negativa".
   // TST: não tem `tipo`; usa a flag de emissão e procura "efeito" no texto da certidão.
+  // SEFAZ-CE: igual ao TST (flag `conseguiu_emitir_certidao_negativa` + `mensagem`).
   const label = (text(data.tipo) ?? text(data.situacao) ?? '').toLowerCase()
   const fullText = [label, text(data.certidao), text(data.mensagem)].join(' ').toLowerCase()
 

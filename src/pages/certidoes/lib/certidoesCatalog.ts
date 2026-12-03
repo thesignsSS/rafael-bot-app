@@ -42,11 +42,11 @@ export const CERTIDAO_CATALOG: CertidaoCatalogItem[] = [
   },
   {
     type: 'estadual',
-    label: 'Certidão de Débitos Estaduais',
-    issuer: 'SEFAZ do estado',
+    label: 'Certidão Negativa de Débitos Estaduais (Ceará)',
+    issuer: 'SEFAZ-CE',
     defaultValidityDays: 60,
     appliesTo: ['cpf', 'cnpj'],
-    supported: false,
+    supported: true,
   },
   {
     type: 'municipal',
@@ -66,7 +66,7 @@ export const CERTIDAO_SHORT_LABEL: Record<CertidaoTipo, string> = {
   federal: 'Federal',
   trabalhista: 'Trabalhista',
   fgts: 'FGTS',
-  estadual: 'Estadual',
+  estadual: 'Estadual (CE)',
   municipal: 'Municipal',
 }
 
