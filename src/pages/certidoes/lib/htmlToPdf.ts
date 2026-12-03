@@ -3,8 +3,10 @@
  *
  * Alguns órgãos só entregam o comprovante em HTML (via Infosimples). O HTML
  * vem de sites de terceiros, por isso é renderizado num iframe sandbox sem
- * scripts antes de virar imagem (html2canvas) e PDF A4 (jsPDF). As bibliotecas
- * são carregadas sob demanda para não pesar no bundle inicial.
+ * scripts antes de virar imagem (html2canvas) e PDF A4 (jsPDF). Por cima da
+ * imagem vai uma camada de texto invisível, palavra por palavra, na mesma
+ * posição (como um PDF com OCR), para o texto ser selecionável e pesquisável.
+ * As bibliotecas são carregadas sob demanda para não pesar no bundle inicial.
  */
 const RENDER_WIDTH_PX = 900
 const A4_WIDTH_MM = 210
@@ -37,6 +39,40 @@ function renderInIframe(html: string): Promise<HTMLIFrameElement> {
   })
 }
 
+type WordBox = { text: string; left: number; top: number; width: number; height: number }
+
+/** Posição (em px CSS, relativa ao body) de cada palavra visível do documento. */
+function collectWords(doc: Document): WordBox[] {
+  const origin = doc.body.getBoundingClientRect()
+  const view = doc.defaultView
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+  const range = doc.createRange()
+  const words: WordBox[] = []
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const content = node.textContent ?? ''
+    const parent = node.parentElement
+    if (!content.trim() || !parent) continue
+    const style = view?.getComputedStyle(parent)
+    if (style && (style.visibility === 'hidden' || style.display === 'none')) continue
+
+    for (const match of content.matchAll(/\S+/g)) {
+      range.setStart(node, match.index)
+      range.setEnd(node, match.index + match[0].length)
+      const rect = range.getBoundingClientRect()
+      if (rect.width < 1 || rect.height < 1) continue
+      words.push({
+        text: match[0],
+        left: rect.left - origin.left,
+        top: rect.top - origin.top,
+        width: rect.width,
+        height: rect.height,
+      })
+    }
+  }
+  return words
+}
+
 export async function htmlToPdf(blob: Blob): Promise<Blob> {
   const html = await blob.text()
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
@@ -49,8 +85,10 @@ export async function htmlToPdf(blob: Blob): Promise<Blob> {
     const doc = frame.contentDocument
     if (!doc?.body) throw new Error('Não foi possível ler a certidão.')
 
+    const words = collectWords(doc)
+    const scale = 2
     const canvas = await html2canvas(doc.body, {
-      scale: 2,
+      scale,
       useCORS: true,
       backgroundColor: '#ffffff',
       width: RENDER_WIDTH_PX,
@@ -78,6 +116,29 @@ export async function htmlToPdf(blob: Blob): Promise<Blob> {
       context.drawImage(canvas, 0, offset, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight)
       if (page > 0) pdf.addPage()
       pdf.addImage(slice.toDataURL('image/jpeg', 0.92), 'JPEG', MARGIN_MM, MARGIN_MM, contentWidth, sliceHeight / pxPerMm)
+    }
+
+    // Camada de texto invisível (renderingMode "invisible"): não aparece, mas
+    // permite selecionar, copiar e buscar. As fontes padrão do PDF cobrem os
+    // acentos do português (WinAnsi).
+    const mmPerCssPx = scale / pxPerMm
+    const ptPerMm = 72 / 25.4
+    pdf.setFont('helvetica', 'normal')
+    for (const word of words) {
+      const topPx = word.top * scale
+      const page = Math.floor(topPx / pageHeightPx)
+      if (page >= pdf.getNumberOfPages()) continue
+      pdf.setPage(page + 1)
+      const heightMm = word.height * mmPerCssPx
+      pdf.setFontSize(heightMm * ptPerMm * 0.85)
+      const widthMm = word.width * mmPerCssPx
+      const naturalWidth = pdf.getTextWidth(word.text)
+      // O espaço no fim separa as palavras ao copiar o texto.
+      pdf.text(`${word.text} `, MARGIN_MM + word.left * mmPerCssPx, MARGIN_MM + (topPx - page * pageHeightPx) / pxPerMm, {
+        baseline: 'top',
+        renderingMode: 'invisible',
+        horizontalScale: naturalWidth > 0 ? widthMm / naturalWidth : 1,
+      })
     }
 
     return pdf.output('blob')
