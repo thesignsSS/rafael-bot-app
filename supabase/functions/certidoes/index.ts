@@ -251,25 +251,46 @@ async function callInfosimples(
   }
 }
 
+/**
+ * Guarda o comprovante da certidão. A Infosimples pode devolver mais de um
+ * (`site_receipts`), em HTML e/ou PDF: preferimos o PDF; sem PDF, fica o primeiro.
+ */
 async function storeReceipt(
   admin: SupabaseClient,
-  url: string | undefined,
+  urls: string[] | undefined,
   path: string,
 ): Promise<{ path: string; contentType: string } | null> {
-  if (!url) return null
-  try {
-    const response = await fetch(url)
-    if (!response.ok) return null
-    const contentType = response.headers.get('content-type')?.split(';')[0] ?? 'application/pdf'
-    const extension = contentType.includes('pdf') ? 'pdf' : contentType.includes('html') ? 'html' : 'bin'
-    const fullPath = `${path}.${extension}`
-    const { error } = await admin.storage
-      .from(BUCKET)
-      .upload(fullPath, await response.arrayBuffer(), { contentType, upsert: true })
-    return error ? null : { path: fullPath, contentType }
-  } catch {
-    return null
+  let fallback: { bytes: ArrayBuffer; contentType: string } | null = null
+  let chosen: { bytes: ArrayBuffer; contentType: string } | null = null
+
+  for (const url of urls ?? []) {
+    try {
+      const response = await fetch(url)
+      if (!response.ok) continue
+      const bytes = await response.arrayBuffer()
+      const header = response.headers.get('content-type')?.split(';')[0]?.trim() ?? ''
+      // Alguns servidores mandam PDF como octet-stream: confere a assinatura "%PDF".
+      const isPdf =
+        header.includes('pdf') ||
+        new TextDecoder().decode(new Uint8Array(bytes.slice(0, 5))) === '%PDF-'
+      if (isPdf) {
+        chosen = { bytes, contentType: 'application/pdf' }
+        break
+      }
+      fallback ??= { bytes, contentType: header || 'text/html' }
+    } catch {
+      // tenta o próximo comprovante
+    }
   }
+
+  const file = chosen ?? fallback
+  if (!file) return null
+  const extension = file.contentType.includes('pdf') ? 'pdf' : file.contentType.includes('html') ? 'html' : 'bin'
+  const fullPath = `${path}.${extension}`
+  const { error } = await admin.storage
+    .from(BUCKET)
+    .upload(fullPath, file.bytes, { contentType: file.contentType, upsert: true })
+  return error ? null : { path: fullPath, contentType: file.contentType }
 }
 
 async function issueOne(
@@ -311,7 +332,7 @@ async function issueOne(
     expiresAt =
       firstDate(data, ['validade_data', 'normalizado_validade', 'validade_fim_data', 'validade']) ??
       (status === 'erro' ? null : addDays(issuedAt, provider.validityDays))
-    receipt = await storeReceipt(admin, result.site_receipts?.[0], `${user.id}/${id}`)
+    receipt = await storeReceipt(admin, result.site_receipts, `${user.id}/${id}`)
   }
 
   const row = {
