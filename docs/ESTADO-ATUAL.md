@@ -203,6 +203,8 @@ O frontend só lê `GET /api/notifications?userId=` (via `src/lib/notifications.
 
 Uma notificação por resposta recebida (não por e-mail enviado). O sino consulta a cada 30 s, então o aviso aparece em até 30 s sem recarregar a página.
 
+O `check` de `public.notifications.type` precisa aceitar `proposal_email_reply_received`. A migration `supabase/migrations/20261207120000_add_email_reply_notification_type.sql` fica **neste repositório** (não no `effectus-backend`) porque o workflow `Supabase deploy` daqui aplica migrations automaticamente; o deploy do backend não aplica SQL. Ela recria o `check` com todos os tipos em uso. Ao criar um tipo de notificação novo no backend, repetir o padrão: nova migration aqui com a lista completa de tipos.
+
 ### Solicitações de Engenharia
 
 - A própria tela de dados do detalhe da solicitação concentra a lista `Documentos Anexados`, onde é possível anexar arquivos, comentar, visualizar, baixar, excluir e renomear documentos, respeitando a permissão de edição da solicitação.
