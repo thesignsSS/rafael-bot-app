@@ -22,6 +22,7 @@ export type NotificationPreferenceKey =
   | 'comments'
   | 'invitations'
   | 'chat_messages'
+  | 'email_replies'
 
 export type AppPreferences = {
   theme: AppTheme
@@ -44,6 +45,7 @@ export type NotificationType =
   | 'proposal_resubmitted'
   | 'proposal_collaborator_added'
   | 'proposal_invitation_received'
+  | 'proposal_email_reply_received'
   | 'chat_message'
 
 type PreferencesContextValue = {
@@ -100,6 +102,7 @@ const DEFAULT_PREFERENCES: AppPreferences = {
       comments: true,
       invitations: true,
       chat_messages: true,
+      email_replies: true,
     },
   },
 }
@@ -227,6 +230,10 @@ export function getNotificationPreferenceKey(type: NotificationType): Notificati
 
   if (type === 'chat_message') {
     return 'chat_messages'
+  }
+
+  if (type === 'proposal_email_reply_received') {
+    return 'email_replies'
   }
 
   return 'proposal_updates'
