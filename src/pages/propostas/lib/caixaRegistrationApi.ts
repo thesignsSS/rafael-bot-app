@@ -123,6 +123,18 @@ export async function reextractCaixaRegistration(proposalId: string, userId: str
   return data.registration
 }
 
+/** Pede ao robô outra tentativa com os dados salvos (qualquer resultado anterior). */
+export async function retryCaixaRegistration(proposalId: string, userId: string) {
+  const data = await parse<{ registration: CaixaRegistration }>(
+    await fetch(apiUrl(`/proposals/${proposalId}/caixa-registration/retry`), {
+      method: 'POST',
+      headers: headers(true),
+      body: JSON.stringify({ brokerUserId: userId }),
+    }),
+  )
+  return data.registration
+}
+
 export async function markCaixaRegistrationReviewed(proposalId: string, userId: string) {
   const data = await parse<{ registration: CaixaRegistration }>(
     await fetch(apiUrl(`/proposals/${proposalId}/caixa-registration/reviewed`), {
