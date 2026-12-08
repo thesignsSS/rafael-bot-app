@@ -3,7 +3,10 @@
  *
  * Alguns órgãos só entregam o comprovante em HTML (via Infosimples). O HTML
  * vem de sites de terceiros, por isso é renderizado num iframe sandbox sem
- * scripts antes de virar imagem (html2canvas) e PDF A4 (jsPDF). Por cima da
+ * scripts antes de virar imagem e PDF A4 (jsPDF). A imagem é feita com
+ * html-to-image (SVG foreignObject), que usa o próprio motor de layout do
+ * navegador: o resultado fica igual ao que a página mostra (o html2canvas
+ * redesenhava o texto e juntava palavras em textos justificados). Por cima da
  * imagem vai uma camada de texto invisível, palavra por palavra, na mesma
  * posição (como um PDF com OCR), para o texto ser selecionável e pesquisável.
  * As bibliotecas são carregadas sob demanda para não pesar no bundle inicial.
@@ -22,7 +25,7 @@ function renderInIframe(html: string): Promise<HTMLIFrameElement> {
       left: '-10000px',
       top: '0',
       width: `${RENDER_WIDTH_PX}px`,
-      height: '1200px',
+      height: '100px',
       border: '0',
       visibility: 'hidden',
     })
@@ -41,9 +44,9 @@ function renderInIframe(html: string): Promise<HTMLIFrameElement> {
 
 type WordBox = { text: string; left: number; top: number; width: number; height: number }
 
-/** Posição (em px CSS, relativa ao body) de cada palavra visível do documento. */
+/** Posição (em px CSS, relativa ao topo da página) de cada palavra visível. */
 function collectWords(doc: Document): WordBox[] {
-  const origin = doc.body.getBoundingClientRect()
+  const origin = doc.documentElement.getBoundingClientRect()
   const view = doc.defaultView
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
   const range = doc.createRange()
@@ -75,10 +78,7 @@ function collectWords(doc: Document): WordBox[] {
 
 export async function htmlToPdf(blob: Blob): Promise<Blob> {
   const html = await blob.text()
-  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-    import('html2canvas'),
-    import('jspdf'),
-  ])
+  const [{ toCanvas }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')])
 
   const frame = await renderInIframe(html)
   try {
@@ -87,14 +87,18 @@ export async function htmlToPdf(blob: Blob): Promise<Blob> {
 
     const words = collectWords(doc)
     const scale = 2
-    const canvas = await html2canvas(doc.body, {
-      scale,
-      useCORS: true,
-      backgroundColor: '#ffffff',
+    const root = doc.documentElement
+    // Fundo branco em toda a página, inclusive se o HTML não definir cor de fundo.
+    if (!root.style.backgroundColor) root.style.backgroundColor = '#ffffff'
+    const canvas = await toCanvas(root, {
+      pixelRatio: scale,
       width: RENDER_WIDTH_PX,
-      windowWidth: RENDER_WIDTH_PX,
-      windowHeight: doc.documentElement.scrollHeight,
-      logging: false,
+      height: Math.max(root.scrollHeight, doc.body.scrollHeight),
+      backgroundColor: '#ffffff',
+      // Imagens de outros sites sem CORS viram um pixel transparente em vez de quebrar.
+      imagePlaceholder:
+        'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+      cacheBust: false,
     })
 
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
