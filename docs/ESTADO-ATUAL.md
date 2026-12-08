@@ -179,7 +179,7 @@ flowchart LR
 - Mutações de proposta/documentos fazem refetch do detalhe após sucesso.
 - Exibe loading, erro e redireciona para `/propostas` quando a proposta não é encontrada.
 
-- A área de modelos de e-mail para administradores inclui `Autorizar QV`, `Desbloquear Cadastro` e `Vincular imóvel`. Este último usa o assunto `vincular imóvel`, preenche o Código do Imóvel quando registrado no `formData` e inclui o CCA `000635448`; o corpo permanece editável antes do envio.
+- A área de modelos de e-mail para administradores inclui `Autorizar QV`, `Desbloquear Cadastro`, `Vincular imóvel`, `Extrato FGTS`, `Cancelar proposta no siopi` e `Avaliação com erro` (definidos em `src/pages/propostas/lib/proposalEmailTemplates.ts`). `Avaliação com erro` usa nome e `CPF:` do cliente e pede a tela do erro em anexo: anexar o print na própria aba **Email** antes de enviar. `Vincular imóvel` usa o assunto `vincular imóvel`, preenche o Código do Imóvel quando registrado no `formData` e inclui o CCA `000635448`; o corpo permanece editável antes do envio.
 
 - O `Histórico de envios` de e-mails consulta `GET /api/proposals/:id/emails?brokerUserId=` e mostra, em cada envio, ícone de status (respondido / aguardando / expirado após 5 dias). Se o endpoint falhar, o status é calculado pela idade do envio. Clicar no ícone de respondido abre modal com a resposta formatada.
 - Respostas de e-mail (autor `Resposta por e-mail`) não aparecem mais na aba de comentários; só na linha do tempo, como `Resposta de e-mail recebida`.
