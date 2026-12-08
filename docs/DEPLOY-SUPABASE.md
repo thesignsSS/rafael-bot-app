@@ -61,6 +61,22 @@ Adicionar `INFOSIMPLES_TOKEN` no ambiente do serviço de funções:
 
 O token não fica no GitHub nem no frontend.
 
+### 4.1 Tempo limite das funções (uma vez)
+
+O Supabase self-hosted encerra cada Edge Function depois de 60 s (`workerTimeoutMs` em `volumes/functions/main/index.ts`). A função `certidoes` pode precisar de até ~130 s (duas tentativas na Receita). Trocar a linha:
+
+```ts
+const workerTimeoutMs = 1 * 60 * 1000
+```
+
+por:
+
+```ts
+const workerTimeoutMs = 150 * 1000
+```
+
+No Dokploy: projeto do Supabase → **Advanced → Volumes** → `/volumes/functions/main/index.ts` → editar → salvar → **Deploy** (e reiniciar o container `functions`, se precisar).
+
 ### 5. Primeira execução
 
 GitHub → Actions → **Supabase deploy** → **Run workflow** (branch `main`). O log deve mostrar `+ aplicando: 20261202180000_certidoes.sql` e `status: 401` no teste. Se o SQL já tinha sido rodado à mão, não tem problema: ele é idempotente.

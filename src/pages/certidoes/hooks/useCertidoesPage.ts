@@ -18,7 +18,7 @@ import {
   validateBirthDate,
   validateDocument,
 } from '../lib/document'
-import type { Certidao, CertidaoTipo } from '../types/certidao'
+import type { Certidao, CertidaoSituacao, CertidaoTipo } from '../types/certidao'
 
 export function useCertidoesPage() {
   useDocumentTitle('Certidões | Effectus')
@@ -39,10 +39,22 @@ export function useCertidoesPage() {
   const [highlightedIds, setHighlightedIds] = useState<string[]>([])
 
   const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<CertidaoSituacao | 'todas'>('todas')
   const [items, setItems] = useState<Certidao[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
+
+  // Filtro de situação é local: vale para as certidões já carregadas (as 50 mais recentes da busca).
+  const statusCounts = useMemo(() => {
+    const counts: Partial<Record<CertidaoSituacao, number>> = {}
+    for (const item of items) counts[item.status] = (counts[item.status] ?? 0) + 1
+    return counts
+  }, [items])
+  const filteredItems = useMemo(
+    () => (statusFilter === 'todas' ? items : items.filter((item) => item.status === statusFilter)),
+    [items, statusFilter],
+  )
 
   const documentType = detectDocumentType(document) ?? 'cpf'
   const availableTypes = useMemo(
@@ -242,7 +254,11 @@ export function useCertidoesPage() {
     history: {
       search,
       setSearch: (value: string) => setSearch(formatCpfCnpj(value)),
-      items,
+      statusFilter,
+      setStatusFilter,
+      statusCounts,
+      items: filteredItems,
+      totalItems: items.length,
       isLoading,
       error,
       highlightedIds,
