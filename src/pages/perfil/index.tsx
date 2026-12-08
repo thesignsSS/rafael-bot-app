@@ -865,6 +865,9 @@ export default function PerfilPage() {
                         ['comments', 'Comentários'],
                         ['invitations', 'Convites'],
                         ['chat_messages', 'Mensagens de chat'],
+                        ...(role === 'admin'
+                          ? [['email_replies', 'Respostas de e-mail']]
+                          : []),
                       ].map(([value, label]) => (
                         <label
                           key={value}

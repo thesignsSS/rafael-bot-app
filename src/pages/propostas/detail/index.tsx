@@ -255,10 +255,16 @@ export default function ProposalDetailPage() {
       return
     }
 
+    if (searchParams.get('tab') === 'email' && isAdmin) {
+      setActiveMainTab('dados_proposta')
+      setActiveProposalSectionTab('email')
+      return
+    }
+
     if (canBrokerHandlePending && normalizedStatus === 'pendente') {
       setActiveProposalSectionTab('tratativa')
     }
-  }, [canBrokerHandlePending, normalizedStatus, searchParams])
+  }, [canBrokerHandlePending, isAdmin, normalizedStatus, searchParams])
 
   useEffect(() => {
     if (!hasIncomeValidationStep && activeMainTab === 'validacao_renda') {

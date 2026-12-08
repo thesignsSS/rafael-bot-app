@@ -78,6 +78,11 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
       return
     }
 
+    if (proposalId && notificationType === 'proposal_email_reply_received') {
+      navigate(`/propostas/${proposalId}?tab=email`)
+      return
+    }
+
     if (proposalId && currentUserProfile) {
       navigate(`/propostas/${proposalId}`)
     }

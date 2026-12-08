@@ -179,10 +179,31 @@ flowchart LR
 - Mutações de proposta/documentos fazem refetch do detalhe após sucesso.
 - Exibe loading, erro e redireciona para `/propostas` quando a proposta não é encontrada.
 
-- A área de modelos de e-mail para administradores inclui `Autorizar QV`, `Desbloquear Cadastro` e `Vincular imóvel`. Este último usa o assunto `vincular imóvel`, preenche o Código do Imóvel quando registrado no `formData` e inclui o CCA `000635448`; o corpo permanece editável antes do envio.
+- A área de modelos de e-mail para administradores inclui `Autorizar QV`, `Desbloquear Cadastro`, `Vincular imóvel`, `Extrato FGTS`, `Cancelar proposta no siopi` e `Avaliação com erro` (definidos em `src/pages/propostas/lib/proposalEmailTemplates.ts`). `Avaliação com erro` usa nome e `CPF:` do cliente e pede a tela do erro em anexo: anexar o print na própria aba **Email** antes de enviar. `Vincular imóvel` usa o assunto `vincular imóvel`, preenche o Código do Imóvel quando registrado no `formData` e inclui o CCA `000635448`; o corpo permanece editável antes do envio.
 
 - O `Histórico de envios` de e-mails consulta `GET /api/proposals/:id/emails?brokerUserId=` e mostra, em cada envio, ícone de status (respondido / aguardando / expirado após 5 dias). Se o endpoint falhar, o status é calculado pela idade do envio. Clicar no ícone de respondido abre modal com a resposta formatada.
 - Respostas de e-mail (autor `Resposta por e-mail`) não aparecem mais na aba de comentários; só na linha do tempo, como `Resposta de e-mail recebida`.
+- **Aviso no sino para administradores:** quando chega a resposta de um e-mail enviado pela proposta, todos os administradores devem receber uma notificação do tipo `proposal_email_reply_received`. Clicar nela abre `/propostas/:id?tab=email` (aba **Email** do detalhe, só para admin). Em **Perfil → Preferências**, admins têm o filtro `Respostas de e-mail` (chave `email_replies`, ligado por padrão).
+
+#### Contrato: notificação de resposta de e-mail (backend)
+
+O frontend só lê `GET /api/notifications?userId=` (via `src/lib/notifications.ts`); quem cria a notificação é o servidor do bot, que não está neste repositório. Ao registrar a resposta (o mesmo ponto que hoje grava o comentário `Resposta por e-mail` e marca o envio como `replied`), o backend deve inserir uma notificação para **cada usuário com role `admin`**:
+
+```json
+{
+  "userId": "<uuid do admin>",
+  "proposalId": "<uuid da proposta>",
+  "conversationId": null,
+  "type": "proposal_email_reply_received",
+  "title": "Resposta de e-mail recebida",
+  "message": "<remetente> respondeu \"<assunto>\" na proposta de <cliente>.",
+  "readAt": null
+}
+```
+
+Uma notificação por resposta recebida (não por e-mail enviado). O sino consulta a cada 30 s, então o aviso aparece em até 30 s sem recarregar a página.
+
+O `check` de `public.notifications.type` precisa aceitar `proposal_email_reply_received`. A migration `supabase/migrations/20261207120000_add_email_reply_notification_type.sql` fica **neste repositório** (não no `effectus-backend`) porque o workflow `Supabase deploy` daqui aplica migrations automaticamente; o deploy do backend não aplica SQL. Ela recria o `check` com todos os tipos em uso. Ao criar um tipo de notificação novo no backend, repetir o padrão: nova migration aqui com a lista completa de tipos.
 
 ### Solicitações de Engenharia
 
