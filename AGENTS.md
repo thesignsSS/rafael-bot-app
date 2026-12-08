@@ -15,7 +15,7 @@ Instruções para agentes de código que trabalham neste repositório. Formato c
 | ESLint 9 + typescript-eslint | Lint em `.ts` / `.tsx` |
 | `@supabase/supabase-js` | Auth (sessão, login) |
 | `sonner` | Toasts de feedback |
-| `html2canvas` + `jspdf` | Converter comprovante HTML de certidão em PDF (import dinâmico) |
+| `html-to-image` + `jspdf` | Converter comprovante HTML de certidão em PDF (import dinâmico) |
 
 Documentação do projeto:
 
