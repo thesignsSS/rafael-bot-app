@@ -83,6 +83,15 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
       return
     }
 
+    if (
+      proposalId &&
+      (notificationType === 'caixa_registration_completed' ||
+        notificationType === 'caixa_registration_attention')
+    ) {
+      navigate(`/propostas/${proposalId}?tab=caixa`)
+      return
+    }
+
     if (proposalId && currentUserProfile) {
       navigate(`/propostas/${proposalId}`)
     }

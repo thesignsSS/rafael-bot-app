@@ -866,7 +866,10 @@ export default function PerfilPage() {
                         ['invitations', 'Convites'],
                         ['chat_messages', 'Mensagens de chat'],
                         ...(role === 'admin'
-                          ? [['email_replies', 'Respostas de e-mail']]
+                          ? [
+                              ['email_replies', 'Respostas de e-mail'],
+                              ['caixa_registration', 'Robô do cadastro CAIXA'],
+                            ]
                           : []),
                       ].map(([value, label]) => (
                         <label

@@ -16,7 +16,7 @@ Documentação do projeto na versão **0.0.0**. Última revisão: bootstrap de p
 | **Estado global** | `AuthProvider` + `useAuth` (sessão Supabase, `currentUserProfile`, `role`, `isAdmin`, `isCorretor`) |
 | **Preferências** | `PreferencesProvider` + `usePreferences` (tema, fonte, densidade, layout de propostas, chat e notificações) |
 | **Permissionamento** | perfil atual carregado de `GET /api/me`; guards em `ProtectedRoute` com `allowedRoles` opcional |
-| **API / backend** | Supabase Auth (e-mail/senha); API pública do IBGE para municípios do Ceará; endpoints HTTP do bot para perfil atual, criação, listagem, detalhe e situação de propostas; recuperação ainda stub |
+| **API / backend** | Supabase Auth (e-mail/senha); API pública do IBGE para municípios do Ceará; endpoints HTTP do bot para perfil atual, criação, listagem, detalhe e situação de propostas e para o cadastro automático no CAIXA Aqui (robô); recuperação ainda stub |
 | **Testes** | Não configurados |
 | **CI/CD** | Não configurado |
 | **Variáveis de ambiente** | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_FORM_SUBMISSION_API_URL`, `VITE_FORM_SUBMISSION_API_KEY` (ver `.env.example`) |
@@ -204,6 +204,22 @@ O frontend só lê `GET /api/notifications?userId=` (via `src/lib/notifications.
 Uma notificação por resposta recebida (não por e-mail enviado). O sino consulta a cada 30 s, então o aviso aparece em até 30 s sem recarregar a página.
 
 O `check` de `public.notifications.type` precisa aceitar `proposal_email_reply_received`. A migration `supabase/migrations/20261207120000_add_email_reply_notification_type.sql` fica **neste repositório** (não no `effectus-backend`) porque o workflow `Supabase deploy` daqui aplica migrations automaticamente; o deploy do backend não aplica SQL. Ela recria o `check` com todos os tipos em uso. Ao criar um tipo de notificação novo no backend, repetir o padrão: nova migration aqui com a lista completa de tipos.
+
+### Cadastro automático no CAIXA Aqui (robô)
+
+Ao enviar uma proposta, o servidor do bot lê os documentos anexados e um **robô** cadastra o cliente no CAIXA Aqui (Serviços ao Cliente → Negócios → Cadastro de Clientes), usando a sessão que o operador abriu à mão num computador do escritório. Código do robô, fila e regras: `effectus-backend` (`robo-caixaaqui/` e seção "Robô CAIXA Aqui" do README).
+
+- **Aba `Cadastro CAIXA`** no detalhe da proposta (só admin; `?tab=caixa` abre direto): situação do pedido, mensagem do robô, botão **Ver print do robô** (última tela), campos que faltam e todos os dados que o robô vai usar, editáveis enquanto o pedido está em `Faltam dados`, `Na fila`, `Falhou`, `Conferir tela` ou `Bloqueado`.
+  - **Salvar e enviar ao robô**: se nada faltar, o pedido volta para a fila.
+  - **Ler documentos de novo**: relê os documentos da proposta (aba Proposta + Validação de Renda). Em proposta enviada antes do robô existir, cria o pedido.
+  - **Marcar como conferido**: depois de `Cadastrado (conferir)` ou `Já tinha cadastro`.
+  - Em `Bloqueado`, atalho para a aba Email (modelo "Desbloquear Cadastro").
+- **Situações:** `Lendo documentos`, `Faltam dados`, `Na fila do robô`, `Robô cadastrando`, `Cadastrado (conferir)`, `Já tinha cadastro` (CPF já existia: o robô **não altera nada**), `Cadastro bloqueado`, `Falhou`, `Conferir tela` (robô parou: campo não encontrado, opção ambígua, tela desconhecida ou modo teste).
+- **Quadro `/propostas` (admin):** selo `CAIXA: <situação>` no card e, ao lado de "Nova Proposta", a situação do robô (`online`, `cadastrando`, `sessão caiu`, `desligado` sem sinal há 3 min, `nunca conectado`). Atualiza a cada 60 s.
+- **Sino (admin):** `caixa_registration_completed` (concluiu, conferir), `caixa_registration_attention` (faltam dados, bloqueado, falhou, conferir, já tinha cadastro) e `caixa_robot_session_lost` (entrar de novo no CAIXA Aqui na janela do robô). Clique abre a aba `Cadastro CAIXA`. Filtro em Perfil → Preferências: `Robô do cadastro CAIXA` (chave `caixa_registration`).
+- **Por que assim:** o CAIXA Aqui não tem API; o robô usa a sessão do operador para nunca digitar senha (sem risco de bloquear o usuário por erro de login) e roda num PC do escritório porque o portal pode derrubar sessão usada de outro IP. Cadastro errado na Caixa é difícil de desfazer, por isso o robô não conclui quando qualquer campo falha, não mexe em CPF já cadastrado e começa em modo teste (`DRY_RUN=true`, preenche sem concluir).
+- **Pendente:** o robô foi escrito a partir dos prints das telas e testado numa cópia simulada; falta confirmar com o HTML real a seta entre as partes do formulário, a mensagem de bloqueio, a mensagem após "Concluir Cadastro" e o que "Salvar" da renda pede.
+- **SQL:** `supabase/migrations/20261208120000_caixa_registration_robot.sql` (tabelas `caixa_registration_jobs` e `caixa_robot_status`, novos tipos no `check` de `notifications`).
 
 ### Solicitações de Engenharia
 
@@ -515,6 +531,22 @@ Documentos:
 Após editar, enviar, renomear ou excluir documentos, o frontend faz refetch do detalhe para refletir o estado persistido.
 
 Uploads e comentários são permitidos ao proprietário, aos convidados vinculados à proposta e aos administradores em qualquer situação. Na exclusão, o backend compara `uploadedByUserId`: administradores podem remover qualquer arquivo, enquanto usuários com papel `broker` só podem remover os próprios. Documentos legados sem autor registrado são atribuídos ao proprietário da proposta para essa verificação.
+
+## Contrato do cadastro CAIXA
+
+Cliente em `src/pages/propostas/lib/caixaRegistrationApi.ts` (mesma base e chave de `VITE_FORM_SUBMISSION_API_URL`). Tabela completa de rotas, inclusive as do robô (chave própria `CAIXA_ROBOT_API_KEY`), no README do `effectus-backend`.
+
+| Rota | Uso no site |
+|------|-------------|
+| `GET /api/proposals/:id/caixa-registration?brokerUserId=` | `{ enabled, registration }`; `registration` é `null` se a proposta ainda não passou pelo robô. Não-admin recebe só `status`/`statusLabel`/datas |
+| `PATCH /api/proposals/:id/caixa-registration` `{ brokerUserId, data, sendToRobot }` | salva os campos (chaves iguais às do formulário da Caixa, ex.: `"Nome da Mãe"`) e recalcula `missingFields` |
+| `POST /api/proposals/:id/caixa-registration/reextract` `{ brokerUserId }` | relê os documentos |
+| `POST /api/proposals/:id/caixa-registration/reviewed` `{ brokerUserId }` | marca como conferido |
+| `GET /api/proposals/:id/caixa-registration/screenshot?brokerUserId=` | PNG da última tela |
+| `GET /api/caixa-registrations/statuses?userId=&proposalIds=` | selos do quadro (o site manda lotes de 100 ids) |
+| `GET /api/caixa-robot/status?userId=` | situação do robô |
+
+Todas exceto o `GET` do pedido exigem admin.
 
 ## Permissionamento
 

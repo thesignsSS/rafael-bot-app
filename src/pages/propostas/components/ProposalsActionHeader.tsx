@@ -1,10 +1,13 @@
+import type { ReactNode } from 'react'
 import { Icon } from '../../../components/ui/Icon'
 
 type ProposalsActionHeaderProps = {
   onNewProposal: () => void
+  /** Conteúdo extra ao lado do botão (ex.: situação do robô CAIXA para admin). */
+  aside?: ReactNode
 }
 
-export function ProposalsActionHeader({ onNewProposal }: ProposalsActionHeaderProps) {
+export function ProposalsActionHeader({ onNewProposal, aside }: ProposalsActionHeaderProps) {
   return (
     <div className="mb-8 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
       <div className="flex flex-col gap-1">
@@ -16,6 +19,8 @@ export function ProposalsActionHeader({ onNewProposal }: ProposalsActionHeaderPr
         </p>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3">
+      {aside}
       <button
         type="button"
         onClick={onNewProposal}
@@ -24,6 +29,7 @@ export function ProposalsActionHeader({ onNewProposal }: ProposalsActionHeaderPr
         <Icon name="add_circle" size={20} />
         Nova Proposta
       </button>
+      </div>
     </div>
   )
 }

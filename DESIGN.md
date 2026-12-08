@@ -197,6 +197,13 @@ The shape language is consistent and "Rounded," using a base radius of 8px (0.5r
 - Validity is shown as the date plus a hint line: neutral "X dias restantes", amber semibold "Vence em X dia(s)" within 15 days, `error` semibold "Vencida".
 - Simulation/demo notices use the amber notice banner (`border-amber-400/30 bg-amber-500/10`) with a leading icon.
 
+### Cadastro CAIXA (selo e situação do robô)
+- Mesmo pill dos selos de certidão (borda e fundo `/10` da cor funcional, ponto de 6px, texto `on-surface`). Componente em `src/pages/propostas/components/CaixaRegistrationBadges.tsx`.
+- Cores: emerald `Cadastrado (conferir)`; sky `Já tinha cadastro`; `error` `Cadastro bloqueado` e `Falhou`; amber `Faltam dados` e `Conferir tela`; primary `Lendo documentos`, `Na fila`, `Robô cadastrando` (ponto pulsando nos dois em andamento).
+- No card do Kanban usa a variante `compact` (`CAIXA: <situação>`, 10px) abaixo do nome do cliente.
+- Situação do robô: pill ao lado de "Nova Proposta" e no topo da aba; `error` com ponto pulsando para "sessão caiu", neutro para desligado/nunca conectado. Tooltip com a instrução do que fazer.
+- Campos que faltam no formulário da aba: borda `amber-500/60`, fundo `amber-500/5` e marcador "• falta" no rótulo.
+
 ### Progress Indicators
 - Use horizontal steps with icons to show workflow progression, utilizing the primary blue for completed or active states.
 
