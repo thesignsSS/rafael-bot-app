@@ -23,6 +23,7 @@ import { ProposalDocumentsSection } from '../components/detail/ProposalDocuments
 import { ProposalEditForm } from '../components/detail/ProposalEditForm'
 import { ProposalDocumentPreviewModal } from '../components/detail/ProposalDocumentPreviewModal'
 import { ProposalEmailSection } from '../components/detail/ProposalEmailSection'
+import { ProposalCaixaRegistrationSection } from '../components/detail/ProposalCaixaRegistrationSection'
 import { ProposalGuestsSection } from '../components/detail/ProposalGuestsSection'
 import { ProposalIncomeValidationForm } from '../components/detail/ProposalIncomeValidationForm'
 import { ProposalInfoField } from '../components/detail/ProposalInfoField'
@@ -50,6 +51,7 @@ type ProposalSectionTab =
   | 'timeline'
   | 'convidados'
   | 'email'
+  | 'cadastro_caixa'
 
 function readIncomeValidationFinalized(formData: Record<string, unknown> | undefined) {
   const rawValue = formData?.validacao_renda
@@ -258,6 +260,12 @@ export default function ProposalDetailPage() {
     if (searchParams.get('tab') === 'email' && isAdmin) {
       setActiveMainTab('dados_proposta')
       setActiveProposalSectionTab('email')
+      return
+    }
+
+    if (searchParams.get('tab') === 'caixa' && isAdmin) {
+      setActiveMainTab('dados_proposta')
+      setActiveProposalSectionTab('cadastro_caixa')
       return
     }
 
@@ -610,6 +618,21 @@ export default function ProposalDetailPage() {
                 Email
               </button>
             ) : null}
+            {isAdmin ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeProposalSectionTab === 'cadastro_caixa'}
+                onClick={() => setActiveProposalSectionTab('cadastro_caixa')}
+                className={`border-b-2 px-1 pb-3 text-label-lg font-semibold transition-all ${
+                  activeProposalSectionTab === 'cadastro_caixa'
+                    ? 'border-primary text-on-surface'
+                    : 'border-transparent text-on-surface-variant hover:text-on-surface'
+                }`}
+              >
+                Cadastro CAIXA
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -833,6 +856,11 @@ export default function ProposalDetailPage() {
           canAddComment
           onCommentDraftChange={setCommentDraft}
           onAddComment={() => void addComment('proposal')}
+        />
+      ) : activeProposalSectionTab === 'cadastro_caixa' && isAdmin ? (
+        <ProposalCaixaRegistrationSection
+          proposalId={proposal.id}
+          onOpenEmailTab={() => setActiveProposalSectionTab('email')}
         />
       ) : activeProposalSectionTab === 'email' && isAdmin ? (
         <ProposalEmailSection

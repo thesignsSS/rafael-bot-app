@@ -10,6 +10,8 @@ import { Icon } from '../../../components/ui/Icon'
 import { getProfileAvatarUrl } from '../../../lib/profile-avatar'
 import { formatCreatedAt } from '../lib/proposalListUtils'
 import type { ProposalListItem } from '../types/proposal-list-item'
+import type { CaixaStatusByProposal } from '../hooks/useCaixaRegistrationOverview'
+import { CaixaStatusBadge } from './CaixaRegistrationBadges'
 import {
   PROPOSAL_STATUSES,
   type ProposalStatus,
@@ -28,6 +30,8 @@ type ProposalsKanbanBoardProps = {
   movingProposalId?: string | null
   onSelectProposal: (proposalId: string) => void
   onMoveProposal: (proposalId: string, status: ProposalStatus) => void
+  /** Selo do cadastro automático no CAIXA Aqui (somente admin). */
+  caixaStatuses?: CaixaStatusByProposal
 }
 
 const statusToneClassName: Record<ProposalStatus, string> = {
@@ -67,6 +71,7 @@ export function ProposalsKanbanBoard({
   movingProposalId = null,
   onSelectProposal,
   onMoveProposal,
+  caixaStatuses,
 }: ProposalsKanbanBoardProps) {
   const [draggedProposalId, setDraggedProposalId] = useState<string | null>(null)
   const [dragOverStatus, setDragOverStatus] = useState<ProposalStatus | null>(null)
@@ -506,6 +511,15 @@ export function ProposalsKanbanBoard({
                             >
                               {proposal.clientName}
                             </p>
+                            {caixaStatuses?.get(proposal.id) ? (
+                              <div className="mt-2">
+                                <CaixaStatusBadge
+                                  compact
+                                  status={caixaStatuses.get(proposal.id)!.status}
+                                  label={caixaStatuses.get(proposal.id)!.statusLabel}
+                                />
+                              </div>
+                            ) : null}
                           </div>
                           <span className="shrink-0 rounded-md bg-surface-container px-2 py-1 text-label-sm font-semibold text-on-surface-variant">
                             {proposal.documentsCount}

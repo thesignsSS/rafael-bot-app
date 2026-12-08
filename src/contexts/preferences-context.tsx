@@ -23,6 +23,7 @@ export type NotificationPreferenceKey =
   | 'invitations'
   | 'chat_messages'
   | 'email_replies'
+  | 'caixa_registration'
 
 export type AppPreferences = {
   theme: AppTheme
@@ -46,6 +47,9 @@ export type NotificationType =
   | 'proposal_collaborator_added'
   | 'proposal_invitation_received'
   | 'proposal_email_reply_received'
+  | 'caixa_registration_completed'
+  | 'caixa_registration_attention'
+  | 'caixa_robot_session_lost'
   | 'chat_message'
 
 type PreferencesContextValue = {
@@ -103,6 +107,7 @@ const DEFAULT_PREFERENCES: AppPreferences = {
       invitations: true,
       chat_messages: true,
       email_replies: true,
+      caixa_registration: true,
     },
   },
 }
@@ -234,6 +239,14 @@ export function getNotificationPreferenceKey(type: NotificationType): Notificati
 
   if (type === 'proposal_email_reply_received') {
     return 'email_replies'
+  }
+
+  if (
+    type === 'caixa_registration_completed' ||
+    type === 'caixa_registration_attention' ||
+    type === 'caixa_robot_session_lost'
+  ) {
+    return 'caixa_registration'
   }
 
   return 'proposal_updates'

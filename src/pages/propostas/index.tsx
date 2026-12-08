@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { PendingReasonModal } from './components/detail/PendingReasonModal'
 import { ProposalsActionHeader } from './components/ProposalsActionHeader'
 import { ProposalsKanbanBoard } from './components/ProposalsKanbanBoard'
+import { CaixaRobotStatusPill } from './components/CaixaRegistrationBadges'
+import { useCaixaRegistrationOverview } from './hooks/useCaixaRegistrationOverview'
 import { ProposalsToolbar } from './components/ProposalsToolbar'
 import { useProposalsList } from './hooks/useProposalsList'
 import { useProposalsListPage } from './hooks/useProposalsListPage'
@@ -21,7 +23,7 @@ import {
 } from './types/proposal-status'
 
 export default function PropostasPage() {
-  const { isAdmin } = useAuth()
+  const { isAdmin, currentUserProfile } = useAuth()
   const { preferences, updatePreferences } = usePreferences()
   const { goToNewProposal, goToProposalDetail } = useProposalsListPage()
   const list = useProposalsList()
@@ -121,6 +123,16 @@ export default function PropostasPage() {
     })
   }, [advancedFilters, isAdmin, list.items, selectedBroker, selectedStatus])
 
+  const filteredProposalIds = useMemo(
+    () => filteredItems.map((item) => item.id),
+    [filteredItems],
+  )
+  const caixaOverview = useCaixaRegistrationOverview(
+    currentUserProfile?.id,
+    filteredProposalIds,
+    isAdmin,
+  )
+
   const visibleKanbanStatusOptions = useMemo(
     () => {
       const visibleStatuses = selectedStatus
@@ -184,7 +196,10 @@ export default function PropostasPage() {
         onApply={applyAdvancedFilters}
       />
 
-      <ProposalsActionHeader onNewProposal={goToNewProposal} />
+      <ProposalsActionHeader
+        onNewProposal={goToNewProposal}
+        aside={isAdmin ? <CaixaRobotStatusPill robot={caixaOverview.robot} /> : null}
+      />
 
       <ProposalsToolbar
         query={list.query}
@@ -227,6 +242,7 @@ export default function PropostasPage() {
           movingProposalId={list.movingProposalId}
           onSelectProposal={goToProposalDetail}
           onMoveProposal={list.moveProposal}
+          caixaStatuses={isAdmin ? caixaOverview.statuses : undefined}
         />
       )}
     </div>

@@ -1,0 +1,312 @@
+/**
+ * Cadastro automático do cliente no CAIXA Aqui (robô). Contrato em
+ * docs/ESTADO-ATUAL.md#contrato-do-cadastro-caixa.
+ */
+
+const formSubmissionApiUrl = import.meta.env.VITE_FORM_SUBMISSION_API_URL
+const formSubmissionApiKey = import.meta.env.VITE_FORM_SUBMISSION_API_KEY
+
+export type CaixaRegistrationStatus =
+  | 'extracting'
+  | 'missing_data'
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'already_registered'
+  | 'blocked'
+  | 'failed'
+  | 'needs_review'
+
+export type CaixaRegistration = {
+  status: CaixaRegistrationStatus
+  statusLabel: string
+  updatedAt: string
+  finishedAt: string | null
+  reviewedAt: string | null
+  // Campos abaixo só vêm para administradores.
+  id?: string
+  clientCpf?: string
+  clientName?: string
+  registrationData?: Record<string, string>
+  missingFields?: string[]
+  extractionEngine?: string | null
+  resultMessage?: string | null
+  hasScreenshot?: boolean
+  attempts?: number
+  createdAt?: string
+}
+
+export type CaixaRobotStatus =
+  | { state: 'never_seen'; online: false }
+  | {
+      state: 'ready' | 'busy' | 'logged_out'
+      online: boolean
+      message: string | null
+      robotVersion: string | null
+      lastSeenAt: string
+      stateChangedAt: string
+    }
+
+/** Status em que o admin pode editar os dados e mandar de novo para o robô. */
+export const CAIXA_EDITABLE_STATUSES: CaixaRegistrationStatus[] = [
+  'missing_data',
+  'queued',
+  'failed',
+  'needs_review',
+  'blocked',
+]
+
+function apiUrl(path: string) {
+  if (!formSubmissionApiUrl) {
+    throw new Error('URL de envio do formulário não configurada.')
+  }
+
+  return formSubmissionApiUrl.replace(/\/form-submissions\/?$/, path)
+}
+
+function headers(json = false): Record<string, string> {
+  if (!formSubmissionApiKey) {
+    throw new Error('Chave de API de envio do formulário não configurada.')
+  }
+
+  return {
+    Authorization: `Bearer ${formSubmissionApiKey}`,
+    ...(json ? { 'Content-Type': 'application/json' } : {}),
+  }
+}
+
+async function parse<T>(response: Response): Promise<T> {
+  const data = (await response.json().catch(() => null)) as
+    | (T & { ok?: boolean; error?: string })
+    | null
+
+  if (!response.ok || !data || data.ok === false) {
+    throw new Error(data?.error ?? 'Não foi possível falar com o servidor do cadastro CAIXA.')
+  }
+
+  return data
+}
+
+export async function fetchCaixaRegistration(proposalId: string, userId: string) {
+  const url = new URL(apiUrl(`/proposals/${proposalId}/caixa-registration`))
+  url.searchParams.set('brokerUserId', userId)
+  const data = await parse<{ enabled: boolean; registration: CaixaRegistration | null }>(
+    await fetch(url, { headers: headers() }),
+  )
+  return data
+}
+
+export async function saveCaixaRegistrationData(
+  proposalId: string,
+  userId: string,
+  registrationData: Record<string, string>,
+  sendToRobot: boolean,
+) {
+  const data = await parse<{ registration: CaixaRegistration }>(
+    await fetch(apiUrl(`/proposals/${proposalId}/caixa-registration`), {
+      method: 'PATCH',
+      headers: headers(true),
+      body: JSON.stringify({ brokerUserId: userId, data: registrationData, sendToRobot }),
+    }),
+  )
+  return data.registration
+}
+
+export async function reextractCaixaRegistration(proposalId: string, userId: string) {
+  const data = await parse<{ registration: CaixaRegistration }>(
+    await fetch(apiUrl(`/proposals/${proposalId}/caixa-registration/reextract`), {
+      method: 'POST',
+      headers: headers(true),
+      body: JSON.stringify({ brokerUserId: userId }),
+    }),
+  )
+  return data.registration
+}
+
+export async function markCaixaRegistrationReviewed(proposalId: string, userId: string) {
+  const data = await parse<{ registration: CaixaRegistration }>(
+    await fetch(apiUrl(`/proposals/${proposalId}/caixa-registration/reviewed`), {
+      method: 'POST',
+      headers: headers(true),
+      body: JSON.stringify({ brokerUserId: userId }),
+    }),
+  )
+  return data.registration
+}
+
+/** Print da última tela do robô (PNG) como URL de objeto; revogar ao fechar. */
+export async function fetchCaixaRegistrationScreenshot(proposalId: string, userId: string) {
+  const url = new URL(apiUrl(`/proposals/${proposalId}/caixa-registration/screenshot`))
+  url.searchParams.set('brokerUserId', userId)
+  const response = await fetch(url, { headers: headers() })
+
+  if (!response.ok) {
+    throw new Error('Print do robô não encontrado.')
+  }
+
+  return URL.createObjectURL(await response.blob())
+}
+
+export async function fetchCaixaRobotStatus(userId: string) {
+  const url = new URL(apiUrl('/caixa-robot/status'))
+  url.searchParams.set('userId', userId)
+  const data = await parse<{ robot: CaixaRobotStatus }>(await fetch(url, { headers: headers() }))
+  return data.robot
+}
+
+export async function fetchCaixaRegistrationStatuses(userId: string, proposalIds: string[]) {
+  type Item = { proposalId: string; status: CaixaRegistrationStatus; statusLabel: string }
+  // Lotes de 100 ids para a URL não passar do limite de cabeçalho do servidor.
+  const chunks: string[][] = []
+
+  for (let index = 0; index < proposalIds.length; index += 100) {
+    chunks.push(proposalIds.slice(index, index + 100))
+  }
+
+  const results = await Promise.all(
+    chunks.map(async (chunk) => {
+      const url = new URL(apiUrl('/caixa-registrations/statuses'))
+      url.searchParams.set('userId', userId)
+      url.searchParams.set('proposalIds', chunk.join(','))
+      const data = await parse<{ items: Item[] }>(await fetch(url, { headers: headers() }))
+      return data.items
+    }),
+  )
+
+  return results.flat()
+}
+
+/**
+ * Campos do formulário do CAIXA Aqui, agrupados como nas telas
+ * (Serviços ao Cliente → Negócios → Cadastro de Clientes).
+ * As chaves são as mesmas do servidor (customer-registration-fields).
+ */
+export const CAIXA_FIELD_GROUPS: Array<{ title: string; fields: string[] }> = [
+  {
+    title: 'Dados cadastrais',
+    fields: [
+      'CPF do Cliente',
+      'Nome do Cliente Completo',
+      'Nome do Cliente Reduzido',
+      'Data de Nascimento',
+      'Sexo',
+      'Nacionalidade',
+      'Naturalidade UF',
+      'Naturalidade Município',
+      'Nome do Pai',
+      'Nome da Mãe',
+      'Grau de Instrução',
+      'PIS/NIS',
+      'Estado Civil',
+      'CPF do Cônjuge',
+      'Tipo de Ocupação',
+      'Ocupação',
+    ],
+  },
+  {
+    title: 'Declaração de propósitos (SIM / NÃO)',
+    fields: [
+      'Movimentação de Conta de Depósito/Poupança',
+      'Empréstimos/Financiamentos',
+      'Financiamento Habitacional',
+      'Investimentos',
+      'Cartão de Crédito',
+      'Seguros/Previdência Privada/Capitalização/Consórcios',
+      'Operações Internacionais/Câmbio',
+    ],
+  },
+  {
+    title: 'Documento de identificação',
+    fields: [
+      'Tipo de Documento de Identificação',
+      'Número da Carteira Nacional de Habilitação',
+      'Órgão Emissor',
+      'UF do Documento',
+      'Data da 1ª Habilitação',
+      'Data de Emissão',
+      'Data Fim Validade',
+    ],
+  },
+  {
+    title: 'Endereço e contato',
+    fields: [
+      'CEP',
+      'Endereço',
+      'Número',
+      'Complemento',
+      'Bairro',
+      'UF do Endereço',
+      'Município',
+      'Tipo de Imóvel',
+      'Ocupação do Imóvel',
+      'Mês do Comprovante de Residência',
+      'Ano do Comprovante de Residência',
+      'Telefone Celular DDD',
+      'Telefone Celular Número',
+      'E-mail',
+    ],
+  },
+  {
+    title: 'Renda formal',
+    fields: [
+      'Característica da Renda',
+      'Tipo de Fonte',
+      'CPF/CNPJ da Fonte Pagadora',
+      'Nome da Fonte Pagadora',
+      'Ocupação da Renda Formal',
+      'Data de Admissão',
+      'Renda Bruta',
+      'Renda Líquida',
+    ],
+  },
+  {
+    title: 'Renda informal',
+    fields: [
+      'Atividade da Renda Informal',
+      'Data de Início da Renda Informal',
+      'Renda Informal Líquida Mensal',
+    ],
+  },
+  {
+    title: 'Dependentes, despesas e agência',
+    fields: [
+      'Número de Dependentes',
+      'Despesa Mensal com Aluguel',
+      'Despesa Mensal com Condomínio',
+      'Despesa Mensal com Pensão Alimentícia',
+      'Agência de Relacionamento UF',
+      'Agência de Relacionamento Município',
+      'Código e Nome da Agência',
+    ],
+  },
+]
+
+/** Dicas de preenchimento mostradas abaixo de alguns campos. */
+export const CAIXA_FIELD_HINTS: Record<string, string> = {
+  'Estado Civil': 'Casado: informe o regime, ex.: CASADO (A) COM COMUNHÃO PARCIAL DE BENS',
+  'Código e Nome da Agência': 'Basta o código, ex.: 4551',
+  'Número da Carteira Nacional de Habilitação': 'Número do documento escolhido (CNH ou RG)',
+}
+
+export type CaixaBadgeTone = 'primary' | 'amber' | 'emerald' | 'error' | 'neutral' | 'sky'
+
+export function caixaStatusTone(status: CaixaRegistrationStatus): CaixaBadgeTone {
+  switch (status) {
+    case 'completed':
+      return 'emerald'
+    case 'already_registered':
+      return 'sky'
+    case 'blocked':
+    case 'failed':
+      return 'error'
+    case 'missing_data':
+    case 'needs_review':
+      return 'amber'
+    case 'extracting':
+    case 'queued':
+    case 'running':
+      return 'primary'
+    default:
+      return 'neutral'
+  }
+}
