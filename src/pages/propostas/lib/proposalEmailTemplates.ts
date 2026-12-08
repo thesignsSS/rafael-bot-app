@@ -4,6 +4,7 @@ export type ProposalEmailTemplateId =
   | 'vincular_imovel'
   | 'extrato_fgts'
   | 'cancelar_proposta_siopi'
+  | 'avaliacao_com_erro'
 
 export type ProposalEmailTemplateClientInput = {
   clientName: string
@@ -55,5 +56,12 @@ export const PROPOSAL_EMAIL_TEMPLATES: ProposalEmailTemplate[] = [
     subject: 'Cancelar proposta no siopi',
     buildText: ({ propertyCode }) =>
       `Boa tarde,\n\ncancelar proposta no siopi ${propertyCode}\n\nAt,\nRafael Ribeiro`,
+  },
+  {
+    id: 'avaliacao_com_erro',
+    buttonLabel: 'Avaliação com erro',
+    subject: 'Avaliação com erro',
+    buildText: ({ clientName, clientCpf }) =>
+      `Bom Dia,\n\n${clientName}\nCPF: ${clientCpf}\nAvaliação com erro, segue tela do erro em anexo.\n\nAt,\nRafael Ribeiro`,
   },
 ]
