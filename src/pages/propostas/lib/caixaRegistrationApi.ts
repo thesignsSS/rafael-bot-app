@@ -269,6 +269,8 @@ export const CAIXA_FIELD_GROUPS: Array<{ title: string; fields: string[] }> = [
       'Data de Admissão',
       'Renda Bruta',
       'Renda Líquida',
+      'Documento de Comprovante de Renda',
+      'Data do Comprovante de Renda',
     ],
   },
   {
@@ -298,6 +300,10 @@ export const CAIXA_FIELD_HINTS: Record<string, string> = {
   'Estado Civil': 'Casado: informe o regime, ex.: CASADO (A) COM COMUNHÃO PARCIAL DE BENS',
   'Código e Nome da Agência': 'Basta o código, ex.: 4551',
   'Número da Carteira Nacional de Habilitação': 'Número do documento escolhido (CNH ou RG)',
+  'Documento de Comprovante de Renda':
+    'Ex.: CONTRACHEQUE/HOLLERITH, DECORE, EXTRATO DE BENEFÍCIO PREVIDENCIÁRIO. Vazio: o robô usa contracheque',
+  'Data do Comprovante de Renda':
+    'Mês/ano, ex.: 11/2026 (a Caixa aceita até 2 meses atrás). Vazio: o robô usa o mês passado',
 }
 
 export type CaixaBadgeTone = 'primary' | 'amber' | 'emerald' | 'error' | 'neutral' | 'sky'
