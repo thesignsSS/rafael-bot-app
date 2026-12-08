@@ -12,11 +12,21 @@ import {
   fetchCaixaRobotStatus,
   markCaixaRegistrationReviewed,
   reextractCaixaRegistration,
+  retryCaixaRegistration,
   saveCaixaRegistrationData,
   type CaixaRegistration,
   type CaixaRobotStatus,
 } from '../../lib/caixaRegistrationApi'
 import { CaixaRobotStatusPill, CaixaStatusBadge } from '../CaixaRegistrationBadges'
+
+/** Resultados em que dá para pedir ao robô outra tentativa com os dados salvos. */
+const RETRYABLE_STATUSES: CaixaRegistration['status'][] = [
+  'completed',
+  'already_registered',
+  'needs_review',
+  'failed',
+  'blocked',
+]
 
 const ACTIVE_REFRESH_MS = 15_000
 const IDLE_REFRESH_MS = 60_000
@@ -161,6 +171,35 @@ export function ProposalCaixaRegistrationSection({
 
   const canEdit = Boolean(status && CAIXA_EDITABLE_STATUSES.includes(status))
   const canReextract = !registration || canEdit || status === 'extracting'
+  const canRetry = Boolean(status && RETRYABLE_STATUSES.includes(status))
+
+  const retry = () => {
+    if (!userId) {
+      return
+    }
+
+    if (
+      isDirty &&
+      !window.confirm('Há alterações nos dados que não foram salvas e serão descartadas. Tentar de novo mesmo assim?')
+    ) {
+      return
+    }
+
+    if (
+      status === 'completed' &&
+      !window.confirm(
+        'O robô já concluiu este cadastro. Tentar de novo vai abrir o cadastro no CAIXA Aqui e gravar os dados do site outra vez. Continuar?',
+      )
+    ) {
+      return
+    }
+
+    void runAction(
+      'retry',
+      () => retryCaixaRegistration(proposalId, userId),
+      'Pedido enviado: o robô tenta de novo na próxima volta.',
+    )
+  }
   const missing = new Set(registration?.missingFields ?? [])
   const extraMissing = (registration?.missingFields ?? []).filter(
     (field) => !CAIXA_FIELD_GROUPS.some((group) => group.fields.includes(field)),
@@ -177,7 +216,7 @@ export function ProposalCaixaRegistrationSection({
       </div>
       <p className="text-body-md text-on-surface-variant">
         O robô lê os documentos da proposta, cadastra o cliente no CAIXA Aqui e avisa no sino.
-        CPF que já tem cadastro não é alterado. Visível apenas para administradores.
+        Se o CPF já tiver dados na Caixa, o robô completa o que falta. Visível apenas para administradores.
       </p>
 
       {isLoading ? (
@@ -301,6 +340,17 @@ export function ProposalCaixaRegistrationSection({
                   >
                     <Icon name="task_alt" size={18} />
                     Marcar como conferido
+                  </button>
+                ) : null}
+                {canRetry ? (
+                  <button
+                    type="button"
+                    disabled={busyAction !== null || !userId}
+                    onClick={retry}
+                    className="inline-flex items-center gap-2 rounded-lg border border-outline px-4 py-2.5 text-label-md font-semibold text-primary transition-all hover:bg-surface-container disabled:opacity-50"
+                  >
+                    <Icon name="replay" size={18} />
+                    {busyAction === 'retry' ? 'Enviando…' : 'Tentar cadastrar de novo no CAIXA Aqui'}
                   </button>
                 ) : null}
                 {canReextract ? (
