@@ -4,7 +4,6 @@ export type ProposalEmailTemplateId =
   | 'vincular_imovel'
   | 'extrato_fgts'
   | 'cancelar_proposta_siopi'
-  | 'cancelar_convenio'
   | 'avaliacao_com_erro'
 
 export type ProposalEmailTemplateClientInput = {
@@ -64,12 +63,5 @@ export const PROPOSAL_EMAIL_TEMPLATES: ProposalEmailTemplate[] = [
     subject: 'Avaliação com erro',
     buildText: ({ clientName, clientCpf }) =>
       `Bom Dia,\n\n${clientName}\nCPF: ${clientCpf}\nAvaliação com erro, segue tela do erro em anexo.\n\nAt,\nRafael Ribeiro`,
-  },
-  {
-    id: 'cancelar_convenio',
-    buttonLabel: 'Cancelar convênio',
-    subject: 'Cancelar convênio',
-    buildText: ({ clientName, clientCpf }) =>
-      `Bom dia,\n\n${clientName.toUpperCase()}\n${clientCpf}\n\nSegue carta de cancelamento para liberar o cadastro (cliente atendido por outro convênio).\n\nAt,\nRafael Ribeiro`,
   },
 ]
