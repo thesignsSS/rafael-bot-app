@@ -3,6 +3,7 @@ import { PendingReasonModal } from './components/detail/PendingReasonModal'
 import { ProposalsActionHeader } from './components/ProposalsActionHeader'
 import { ProposalsKanbanBoard } from './components/ProposalsKanbanBoard'
 import { CaixaRobotStatusPill } from './components/CaixaRegistrationBadges'
+import { CaixaRobotLiveModal } from './components/CaixaRobotLiveModal'
 import { useCaixaRegistrationOverview } from './hooks/useCaixaRegistrationOverview'
 import { ProposalsToolbar } from './components/ProposalsToolbar'
 import { useProposalsList } from './hooks/useProposalsList'
@@ -30,6 +31,7 @@ export default function PropostasPage() {
   const [selectedBroker, setSelectedBroker] = useState('')
   const [selectedStatus, setSelectedStatus] = useState<ProposalStatus | ''>('')
   const [isAdvancedFiltersOpen, setIsAdvancedFiltersOpen] = useState(false)
+  const [isCaixaLiveOpen, setIsCaixaLiveOpen] = useState(false)
   const [advancedFilters, setAdvancedFilters] = useState<AdvancedProposalFilters>({
     ...EMPTY_ADVANCED_PROPOSAL_FILTERS,
   })
@@ -198,8 +200,25 @@ export default function PropostasPage() {
 
       <ProposalsActionHeader
         onNewProposal={goToNewProposal}
-        aside={isAdmin ? <CaixaRobotStatusPill robot={caixaOverview.robot} /> : null}
+        aside={
+          isAdmin ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <CaixaRobotStatusPill robot={caixaOverview.robot} />
+              <button
+                type="button"
+                onClick={() => setIsCaixaLiveOpen(true)}
+                className="rounded-full border border-outline px-3 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-surface-container"
+              >
+                Entrar no CAIXA Aqui
+              </button>
+            </div>
+          ) : null
+        }
       />
+
+      {isAdmin && isCaixaLiveOpen && currentUserProfile?.id && (
+        <CaixaRobotLiveModal userId={currentUserProfile.id} onClose={() => setIsCaixaLiveOpen(false)} />
+      )}
 
       <ProposalsToolbar
         query={list.query}

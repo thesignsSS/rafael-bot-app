@@ -54,7 +54,7 @@ function describeRobotStatus(robot: CaixaRobotStatus | null): {
     return {
       tone: 'neutral',
       label: 'Robô CAIXA: nunca conectado',
-      detail: 'Instale e inicie o robô no computador do escritório.',
+      detail: 'Instale e inicie o robô no computador dele.',
     }
   }
 
@@ -73,7 +73,7 @@ function describeRobotStatus(robot: CaixaRobotStatus | null): {
     return {
       tone: 'error',
       label: 'Robô CAIXA: sessão caiu',
-      detail: 'Entre no CAIXA Aqui na janela do robô, no computador do escritório.',
+      detail: 'Clique em "Entrar no CAIXA Aqui" e entre com o seu operador.',
     }
   }
 
@@ -81,7 +81,11 @@ function describeRobotStatus(robot: CaixaRobotStatus | null): {
     return { tone: 'primary', label: 'Robô CAIXA: cadastrando', detail: robot.message ?? '' }
   }
 
-  return { tone: 'emerald', label: 'Robô CAIXA: online', detail: 'Logado e esperando cadastros.' }
+  return {
+    tone: 'emerald',
+    label: robot.operator ? `Robô CAIXA: online (${robot.operator})` : 'Robô CAIXA: online',
+    detail: 'Logado e esperando cadastros.',
+  }
 }
 
 export function CaixaRobotStatusPill({ robot }: { robot: CaixaRobotStatus | null }) {
