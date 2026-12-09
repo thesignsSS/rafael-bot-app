@@ -45,6 +45,8 @@ export type CaixaRobotStatus =
       robotVersion: string | null
       lastSeenAt: string
       stateChangedAt: string
+      /** Operador logado no CAIXA Aqui (rodapé "Identificação do Operador"). */
+      operator?: string | null
     }
 
 /** Status em que o admin pode editar os dados e mandar de novo para o robô. */
@@ -327,4 +329,40 @@ export function caixaStatusTone(status: CaixaRegistrationStatus): CaixaBadgeTone
     default:
       return 'neutral'
   }
+}
+
+// ---- Tela ao vivo do robô ("Entrar no CAIXA Aqui") ----------------------
+
+export type CaixaRobotLiveView = {
+  frame: { image: string; width: number; height: number; updatedAt: string } | null
+  operator: string | null
+  robotConnected: boolean
+  busy: boolean
+}
+
+export type CaixaRobotLiveInput =
+  | { type: 'click'; x: number; y: number }
+  | { type: 'text'; text: string }
+  | { type: 'key'; key: 'Enter' | 'Tab' | 'Backspace' | 'Escape' | 'ArrowDown' | 'ArrowUp' }
+  | { type: 'scroll'; deltaY: number }
+  | { type: 'reload' }
+
+export async function fetchCaixaRobotLive(userId: string) {
+  const url = new URL(apiUrl('/caixa-robot/live'))
+  url.searchParams.set('userId', userId)
+  const data = await parse<{ live: CaixaRobotLiveView }>(
+    await fetch(url, { headers: headers(), cache: 'no-store' }),
+  )
+  return data.live
+}
+
+/** Clique ou tecla do admin na janela do robô. Não fica guardado em lugar nenhum. */
+export async function sendCaixaRobotLiveInput(userId: string, input: CaixaRobotLiveInput) {
+  await parse(
+    await fetch(apiUrl('/caixa-robot/live/input'), {
+      method: 'POST',
+      headers: headers(true),
+      body: JSON.stringify({ userId, input }),
+    }),
+  )
 }
