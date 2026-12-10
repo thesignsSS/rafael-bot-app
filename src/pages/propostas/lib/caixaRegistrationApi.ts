@@ -17,6 +17,16 @@ export type CaixaRegistrationStatus =
   | 'failed'
   | 'needs_review'
 
+/** Cônjuge ou segundo proponente: cadastrado depois do proponente principal. */
+export type CaixaRegistrationPerson = {
+  role: 'conjuge' | 'segundo_proponente'
+  label: string
+  registrationData: Record<string, string>
+  missingFields: string[]
+  resultMessage: string | null
+  completed: boolean
+}
+
 export type CaixaRegistration = {
   status: CaixaRegistrationStatus
   statusLabel: string
@@ -34,6 +44,10 @@ export type CaixaRegistration = {
   hasScreenshot?: boolean
   attempts?: number
   createdAt?: string
+  /** Outras pessoas da proposta (cônjuge / 2º proponente), na ordem do cadastro. */
+  people?: CaixaRegistrationPerson[]
+  /** Pessoa que o robô cadastra agora: 0 = proponente principal, 1 = people[0]... */
+  currentPerson?: number
 }
 
 export type CaixaRobotStatus =
@@ -103,12 +117,26 @@ export async function saveCaixaRegistrationData(
   userId: string,
   registrationData: Record<string, string>,
   sendToRobot: boolean,
+  /** 0 = proponente principal; 1, 2... = cônjuge / 2º proponente. */
+  person = 0,
 ) {
   const data = await parse<{ registration: CaixaRegistration }>(
     await fetch(apiUrl(`/proposals/${proposalId}/caixa-registration`), {
       method: 'PATCH',
       headers: headers(true),
-      body: JSON.stringify({ brokerUserId: userId, data: registrationData, sendToRobot }),
+      body: JSON.stringify({ brokerUserId: userId, data: registrationData, sendToRobot, person }),
+    }),
+  )
+  return data.registration
+}
+
+/** Tira o cônjuge / 2º proponente do cadastro (ex.: a leitura achou uma pessoa que não é proponente). */
+export async function removeCaixaRegistrationPerson(proposalId: string, userId: string, person: number) {
+  const data = await parse<{ registration: CaixaRegistration }>(
+    await fetch(apiUrl(`/proposals/${proposalId}/caixa-registration/remove-person`), {
+      method: 'POST',
+      headers: headers(true),
+      body: JSON.stringify({ brokerUserId: userId, person }),
     }),
   )
   return data.registration

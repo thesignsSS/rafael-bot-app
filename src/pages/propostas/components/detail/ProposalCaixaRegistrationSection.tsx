@@ -12,6 +12,7 @@ import {
   fetchCaixaRobotStatus,
   markCaixaRegistrationReviewed,
   reextractCaixaRegistration,
+  removeCaixaRegistrationPerson,
   retryCaixaRegistration,
   saveCaixaRegistrationData,
   type CaixaRegistration,
@@ -30,6 +31,25 @@ const RETRYABLE_STATUSES: CaixaRegistration['status'][] = [
 
 const ACTIVE_REFRESH_MS = 15_000
 const IDLE_REFRESH_MS = 60_000
+
+/** Dados de uma pessoa: 0 = proponente principal; 1, 2... = cônjuge / 2º proponente. */
+function personData(registration: CaixaRegistration | null, person: number) {
+  if (!registration) {
+    return {}
+  }
+
+  return person === 0
+    ? registration.registrationData ?? {}
+    : registration.people?.[person - 1]?.registrationData ?? {}
+}
+
+function personMissing(registration: CaixaRegistration | null, person: number) {
+  if (!registration) {
+    return []
+  }
+
+  return person === 0 ? registration.missingFields ?? [] : registration.people?.[person - 1]?.missingFields ?? []
+}
 
 function formatDateTime(value: string | null | undefined) {
   if (!value) {
@@ -64,14 +84,34 @@ export function ProposalCaixaRegistrationSection({
   const [loadError, setLoadError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [isDirty, setIsDirty] = useState(false)
+  const [activePerson, setActivePerson] = useState(0)
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [screenshotUrl, setScreenshotUrl] = useState<string | null>(null)
 
-  const applyRegistration = useCallback((next: CaixaRegistration | null) => {
+  const applyRegistration = useCallback((next: CaixaRegistration | null, person?: number) => {
     setRegistration(next)
-    setDraft(next?.registrationData ?? {})
+    setActivePerson((current) => {
+      const wanted = person ?? current
+      const valid = wanted <= (next?.people?.length ?? 0) ? wanted : 0
+      setDraft(personData(next, valid))
+      return valid
+    })
     setIsDirty(false)
   }, [])
+
+  const choosePerson = (person: number) => {
+    if (
+      person !== activePerson &&
+      isDirty &&
+      !window.confirm('Há alterações nos dados que não foram salvas e serão descartadas. Trocar de pessoa mesmo assim?')
+    ) {
+      return
+    }
+
+    setActivePerson(person)
+    setDraft(personData(registration, person))
+    setIsDirty(false)
+  }
 
   const load = useCallback(
     async (options: { keepDraft: boolean }) => {
@@ -142,10 +182,16 @@ export function ProposalCaixaRegistrationSection({
     [screenshotUrl],
   )
 
-  const runAction = async (name: string, action: () => Promise<CaixaRegistration>, success: string) => {
+  const runAction = async (
+    name: string,
+    action: () => Promise<CaixaRegistration>,
+    success: string,
+    /** Pessoa a mostrar depois da ação (padrão: a mesma). */
+    person?: number,
+  ) => {
     try {
       setBusyAction(name)
-      applyRegistration(await action())
+      applyRegistration(await action(), person)
       toast.success(success)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível concluir a ação.')
@@ -200,10 +246,41 @@ export function ProposalCaixaRegistrationSection({
       'Pedido enviado: o robô tenta de novo na próxima volta.',
     )
   }
-  const missing = new Set(registration?.missingFields ?? [])
-  const extraMissing = (registration?.missingFields ?? []).filter(
+  const people = registration?.people ?? []
+  const personLabels = ['Proponente principal', ...people.map((person) => person.label)]
+  const currentPerson = registration?.currentPerson ?? 0
+  const missing = new Set(personMissing(registration, activePerson))
+  const extraMissing = personMissing(registration, activePerson).filter(
     (field) => !CAIXA_FIELD_GROUPS.some((group) => group.fields.includes(field)),
   )
+  const missingOthers = personLabels.filter(
+    (_, index) => index !== activePerson && personMissing(registration, index).length > 0,
+  )
+  const personDone = (index: number) =>
+    index === 0
+      ? currentPerson > 0 || ((status === 'completed' || status === 'already_registered') && people.length === 0)
+      : Boolean(people[index - 1]?.completed)
+
+  const removePerson = () => {
+    if (!userId || activePerson === 0) {
+      return
+    }
+
+    if (
+      !window.confirm(
+        `Tirar "${personLabels[activePerson]}" do cadastro? O robô vai cadastrar só as outras pessoas. Para trazer de volta, use "Ler documentos de novo".`,
+      )
+    ) {
+      return
+    }
+
+    void runAction(
+      'remove-person',
+      () => removeCaixaRegistrationPerson(proposalId, userId, activePerson),
+      'Pessoa retirada do cadastro.',
+      0,
+    )
+  }
 
   return (
     <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-6 shadow-[0px_1px_3px_rgba(0,0,0,0.05)]">
@@ -300,10 +377,17 @@ export function ProposalCaixaRegistrationSection({
                 </div>
               ) : null}
 
+              {missingOthers.length > 0 ? (
+                <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-body-md text-on-surface">
+                  Também faltam dados de: {missingOthers.join(', ')}. Abra a aba da pessoa em "Dados que o robô vai usar".
+                </div>
+              ) : null}
+
               {missing.size > 0 ? (
                 <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-body-md text-on-surface">
                   <p className="font-semibold">
                     Faltam {missing.size} campo{missing.size === 1 ? '' : 's'} para o robô cadastrar
+                    {people.length > 0 ? ` (${personLabels[activePerson]})` : ''}
                   </p>
                   <p className="mt-1 text-body-sm text-on-surface-variant">
                     Complete os campos destacados abaixo (ou anexe o documento que falta na proposta e
@@ -381,6 +465,50 @@ export function ProposalCaixaRegistrationSection({
                     </span>
                   ) : null}
                 </div>
+                {people.length > 0 ? (
+                  <div className="mt-3">
+                    <p className="text-body-sm text-on-surface-variant">
+                      O robô cadastra primeiro o proponente principal (quem tem a renda ou a maior renda) e, ao
+                      concluir, passa para a próxima pessoa.
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2" role="tablist">
+                      {personLabels.map((label, index) => {
+                        const done = personDone(index)
+                        const isCurrent = !done && index === currentPerson
+                        const personHasMissing = personMissing(registration, index).length > 0
+
+                        return (
+                          <button
+                            key={label + index}
+                            type="button"
+                            role="tab"
+                            aria-selected={activePerson === index}
+                            onClick={() => choosePerson(index)}
+                            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-label-md font-semibold transition-all ${
+                              activePerson === index
+                                ? 'border-primary bg-primary/10 text-primary'
+                                : 'border-outline-variant text-on-surface-variant hover:bg-surface-container'
+                            }`}
+                          >
+                            <span>
+                              {index + 1}º {label}
+                            </span>
+                            {done ? <Icon name="check_circle" size={16} className="text-emerald-600" /> : null}
+                            {isCurrent && status === 'running' ? (
+                              <span className="text-[11px] font-medium text-sky-600">cadastrando</span>
+                            ) : null}
+                            {!done && personHasMissing ? <span className="text-[11px] text-amber-600">• falta</span> : null}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    {activePerson > 0 && people[activePerson - 1]?.resultMessage ? (
+                      <p className="mt-3 whitespace-pre-wrap rounded-lg bg-surface-container-low px-4 py-3 text-body-sm text-on-surface">
+                        {people[activePerson - 1]?.resultMessage}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
                 {!canEdit ? (
                   <p className="mt-1 text-body-sm text-on-surface-variant">
                     {status === 'running' || status === 'extracting'
@@ -430,13 +558,23 @@ export function ProposalCaixaRegistrationSection({
 
                 {canEdit ? (
                   <div className="mt-6 flex flex-wrap justify-end gap-3">
+                    {activePerson > 0 ? (
+                      <button
+                        type="button"
+                        disabled={busyAction !== null || !userId}
+                        onClick={removePerson}
+                        className="mr-auto rounded-xl border border-error/40 px-4 py-2.5 text-label-md font-semibold text-error transition-all hover:bg-error/10 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Tirar esta pessoa do cadastro
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       disabled={busyAction !== null || !isDirty || !userId}
                       onClick={() =>
                         void runAction(
                           'save',
-                          () => saveCaixaRegistrationData(proposalId, userId!, draft, false),
+                          () => saveCaixaRegistrationData(proposalId, userId!, draft, false, activePerson),
                           'Dados salvos.',
                         )
                       }
@@ -450,7 +588,7 @@ export function ProposalCaixaRegistrationSection({
                       onClick={() =>
                         void runAction(
                           'send',
-                          () => saveCaixaRegistrationData(proposalId, userId!, draft, true),
+                          () => saveCaixaRegistrationData(proposalId, userId!, draft, true, activePerson),
                           'Dados salvos. Se nada faltar, o robô cadastra na próxima volta.',
                         )
                       }
