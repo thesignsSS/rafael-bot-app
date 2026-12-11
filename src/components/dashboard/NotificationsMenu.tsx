@@ -74,7 +74,7 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
       return
     }
 
-    if (notificationType === 'engineering_request_submitted') {
+    if (notificationType.startsWith('engineering_request_')) {
       navigate(engineeringRequestId ? `/engenharia/${engineeringRequestId}` : '/engenharia')
       return
     }

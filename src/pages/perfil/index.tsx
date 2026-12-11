@@ -865,11 +865,11 @@ export default function PerfilPage() {
                         ['comments', 'Comentários'],
                         ['invitations', 'Convites'],
                         ['chat_messages', 'Mensagens de chat'],
+                        ['engineering_requests', 'Solicitações de engenharia'],
                         ...(role === 'admin'
                           ? [
                               ['email_replies', 'Respostas de e-mail'],
                               ['caixa_registration', 'Robô do cadastro CAIXA'],
-                              ['engineering_requests', 'Solicitações de engenharia'],
                             ]
                           : []),
                       ].map(([value, label]) => (

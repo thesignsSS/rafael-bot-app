@@ -52,6 +52,8 @@ export type NotificationType =
   | 'caixa_registration_attention'
   | 'caixa_robot_session_lost'
   | 'engineering_request_submitted'
+  | 'engineering_request_status_changed'
+  | 'engineering_request_comment_added'
   | 'chat_message'
 
 type PreferencesContextValue = {
@@ -252,7 +254,11 @@ export function getNotificationPreferenceKey(type: NotificationType): Notificati
     return 'caixa_registration'
   }
 
-  if (type === 'engineering_request_submitted') {
+  if (
+    type === 'engineering_request_submitted' ||
+    type === 'engineering_request_status_changed' ||
+    type === 'engineering_request_comment_added'
+  ) {
     return 'engineering_requests'
   }
 
