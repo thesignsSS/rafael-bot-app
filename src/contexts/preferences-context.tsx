@@ -24,6 +24,7 @@ export type NotificationPreferenceKey =
   | 'chat_messages'
   | 'email_replies'
   | 'caixa_registration'
+  | 'engineering_requests'
 
 export type AppPreferences = {
   theme: AppTheme
@@ -50,6 +51,7 @@ export type NotificationType =
   | 'caixa_registration_completed'
   | 'caixa_registration_attention'
   | 'caixa_robot_session_lost'
+  | 'engineering_request_submitted'
   | 'chat_message'
 
 type PreferencesContextValue = {
@@ -108,6 +110,7 @@ const DEFAULT_PREFERENCES: AppPreferences = {
       chat_messages: true,
       email_replies: true,
       caixa_registration: true,
+      engineering_requests: true,
     },
   },
 }
@@ -247,6 +250,10 @@ export function getNotificationPreferenceKey(type: NotificationType): Notificati
     type === 'caixa_robot_session_lost'
   ) {
     return 'caixa_registration'
+  }
+
+  if (type === 'engineering_request_submitted') {
+    return 'engineering_requests'
   }
 
   return 'proposal_updates'

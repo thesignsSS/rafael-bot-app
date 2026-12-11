@@ -3,6 +3,7 @@ export type NotificationItem = {
   userId: string
   proposalId: string | null
   conversationId: string | null
+  engineeringRequestId?: string | null
   type:
     | 'proposal_submitted'
     | 'proposal_status_changed'
@@ -14,6 +15,7 @@ export type NotificationItem = {
     | 'caixa_registration_completed'
     | 'caixa_registration_attention'
     | 'caixa_robot_session_lost'
+    | 'engineering_request_submitted'
     | 'chat_message'
   title: string
   message: string
