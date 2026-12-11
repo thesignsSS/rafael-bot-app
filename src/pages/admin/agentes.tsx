@@ -6,9 +6,11 @@ import { fetchAgentActivity, type AgentActivity } from './lib/agentActivityApi'
 import {
   createSims,
   deliver,
+  chatting,
   endCoffeeBreak,
   idleForBreak,
   onBreak,
+  refillCoffee,
   startCoffeeBreak,
   renderOffice,
   step,
@@ -46,35 +48,85 @@ function clampView(view: View): View {
 }
 const FLASH_MS = 5000
 const PAPER_MS = 15_000
-/** De quanto em quanto tempo os agentes parados fazem uma pausa do café. */
-const COFFEE_EVERY_MS = 10 * 60_000
-const COFFEE_CHECK_MS = 20_000
-/** Tempo para todos pegarem o café e chegarem na mesinha. */
-const COFFEE_WALK_MS = 10_000
-const COFFEE_LINE_MS = 5_000
+/** Sem trabalho por esse tempo, quem está parado vai para a roda de café da copa. */
+const CHAT_AFTER_IDLE_MS = 15_000
+const CHAT_TICK_MS = 1_000
+const CHAT_LINE_MS = 5_000
+/** A cada tantas conversas, alguém vai encher a xícara de novo. */
+const REFILL_EVERY = 3
 
-/** Conversas da copa: [quem fala (posição na roda), fala]. */
-const COFFEE_TALKS: Array<Array<[number, string]>> = [
+/** Papo da copa: [quem fala (posição na roda), fala]. Até 38 letras por fala (cabe na etiqueta). */
+const CHATS: Array<Array<[number, string]>> = [
+  // Vida dos corretores
   [
-    [0, 'alguém mandou documento hoje?'],
-    [1, 'nada ainda... fila zerada'],
-    [2, 'nenhum e-mail da agência também'],
-    [0, 'então bora aproveitar o café'],
-    [1, 'se chegar proposta, eu corro pra mesa'],
+    [0, 'viu o corretor que vendeu 3 casas?'],
+    [1, 'vi! tá on fire esse mês'],
+    [0, 'e mandou os documentos certinhos'],
+    [1, 'milagre, hein kkk'],
   ],
   [
-    [0, 'esse café tá bom hoje, hein'],
-    [1, 'melhor que esperar a Caixa carregar'],
-    [2, 'kkk, nem e-mail chegou'],
-    [1, 'dia tranquilo...'],
-    [0, 'aproveita, já já chega trabalho'],
+    [0, 'a corretora mandou o RG torto de novo'],
+    [1, 'já sei ler de cabeça pra baixo'],
+    [0, 'pelo menos dessa vez tava nítido'],
   ],
   [
-    [0, 'ninguém pra cadastrar?'],
-    [1, 'nada. tô aqui de bobeira'],
-    [2, 'vou olhar o e-mail de novo daqui a pouco'],
-    [0, 'mais um cafezinho?'],
-    [1, 'opa, pode ser!'],
+    [0, 'um corretor tá de férias na praia'],
+    [1, 'e mandou proposta lá do Cumbuco'],
+    [0, 'trabalha até de chinelo kkk'],
+  ],
+  [
+    [0, 'um corretor perguntou se sou gente'],
+    [1, 'e tu respondeu o quê?'],
+    [0, 'que sou só muito organizado'],
+  ],
+  [
+    [0, 'cliente mandou print do comprovante'],
+    [1, 'print do print, ainda por cima'],
+    [0, 'o corretor jurou que era o original'],
+    [1, 'kkk clássico'],
+  ],
+  [
+    [0, 'fim de mês vai chover proposta'],
+    [1, 'os corretores já tão avisando'],
+    [0, 'então deixa eu tomar café agora'],
+  ],
+  // Sistema da Caixa
+  [
+    [0, 'o CAIXA Aqui tá lento hoje'],
+    [1, 'o menu demorou 4 segundos...'],
+    [0, 'recorde! comemora com café'],
+  ],
+  [
+    [0, 'a sessão da Caixa caiu hoje?'],
+    [1, 'não, tá firme desde cedo'],
+    [0, 'bate na madeira!'],
+  ],
+  [
+    [0, 'chegou CEP que a Caixa não conhece'],
+    [1, 'achei o certo nos Correios'],
+    [0, 'trabalho em equipe é outra coisa'],
+  ],
+  [
+    [0, 'a Caixa trocou o nome do órgão emissor'],
+    [1, 'de novo? já é a terceira vez'],
+    [0, 'anota aí que eu esqueço'],
+    [1, 'robô não esquece, né kkk'],
+  ],
+  [
+    [0, 'a agência respondeu rápido hoje'],
+    [1, 'deve ter tomado café também'],
+    [0, 'café move o mundo'],
+  ],
+  // Café
+  [
+    [0, 'esse café tá forte, hein'],
+    [1, 'do jeito que eu gosto'],
+    [0, 'mais um pouco e eu leio PDF sem OCR'],
+  ],
+  [
+    [0, 'quem fez esse café merece aumento'],
+    [1, 'fui eu, ué'],
+    [0, 'então tá contratado de novo'],
   ],
 ]
 
@@ -169,41 +221,75 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
 
   useDocumentTitle('Sala dos agentes | Effectus')
 
-  // Pausa do café: de 10 em 10 minutos, se pelo menos dois estiverem sem nada pra fazer.
+  // Sem trabalho: quem está parado vai para a mesinha da copa, toma café e bate papo
+  // (corretores, sistema da Caixa, café) até chegar trabalho.
   useEffect(() => {
-    let lastBreak = Date.now()
-    let talk = 0
+    let idleSince: number | null = null
+    let chat = Math.floor(Math.random() * CHATS.length)
+    let line = 0
+    let nextLineAt = 0
+    let chatsDone = 0
     const pending: number[] = []
+    const ids = Object.keys(targets.current) as AgentId[]
 
-    const check = () => {
-      if (!ready.current || Date.now() - lastBreak < COFFEE_EVERY_MS) return
-      const ids = idleForBreak(sims.current, targets.current)
-      if (ids.length < 2) return
-      lastBreak = Date.now()
-      startCoffeeBreak(sims.current, ids)
-
-      const script = COFFEE_TALKS[talk % COFFEE_TALKS.length]
-      talk += 1
-      script.forEach(([who, text], index) => {
-        const id = ids[who % ids.length]
-        pending.push(
-          window.setTimeout(() => {
-            if (!onBreak(sims.current, id)) return
-            targets.current[id].flash = text
-            pending.push(
-              window.setTimeout(() => {
-                if (targets.current[id].flash === text) targets.current[id].flash = null
-              }, COFFEE_LINE_MS - 300),
-            )
-          }, COFFEE_WALK_MS + index * COFFEE_LINE_MS),
-        )
-      })
+    const say = (id: AgentId, text: string) => {
+      targets.current[id].flash = text
       pending.push(
-        window.setTimeout(() => endCoffeeBreak(sims.current), COFFEE_WALK_MS + script.length * COFFEE_LINE_MS + 1500),
+        window.setTimeout(() => {
+          if (targets.current[id].flash === text) targets.current[id].flash = null
+        }, CHAT_LINE_MS - 300),
       )
     }
 
-    const id = window.setInterval(check, COFFEE_CHECK_MS)
+    const tick = () => {
+      if (!ready.current) return
+      const now = Date.now()
+      const sims_ = sims.current
+      const onBreakNow = ids.filter((id) => onBreak(sims_, id))
+      const free = idleForBreak(sims_, targets.current)
+
+      // Só um sobrou na roda (os outros foram trabalhar): volta para o sofá.
+      if (onBreakNow.length === 1 && free.length === 0) {
+        endCoffeeBreak(sims_)
+        return
+      }
+
+      // Começa a roda (ou entra nela) depois de um tempinho sem trabalho.
+      if (free.length > 0 && free.length + onBreakNow.length >= 2) {
+        idleSince ??= now
+        if (onBreakNow.length > 0 || now - idleSince >= CHAT_AFTER_IDLE_MS) {
+          startCoffeeBreak(sims_, free)
+          nextLineAt = Math.max(nextLineAt, now + 2_000)
+        }
+      } else if (onBreakNow.length === 0) {
+        idleSince = null
+      }
+
+      // Fala a próxima frase quando pelo menos dois já estão na roda.
+      const inCircle = ids.filter((id) => chatting(sims_, id))
+      if (inCircle.length < 2 || now < nextLineAt) return
+
+      const script = CHATS[chat % CHATS.length]
+      const [who, text] = script[line]
+      say(inCircle[who % inCircle.length], text)
+      line += 1
+      nextLineAt = now + CHAT_LINE_MS
+
+      if (line >= script.length) {
+        // Fim do assunto: uma pausa e outro assunto (sem repetir o mesmo em seguida).
+        line = 0
+        chat = (chat + 1 + Math.floor(Math.random() * (CHATS.length - 1))) % CHATS.length
+        chatsDone += 1
+        nextLineAt = now + CHAT_LINE_MS * 2
+        if (chatsDone % REFILL_EVERY === 0) {
+          const thirsty = inCircle[Math.floor(Math.random() * inCircle.length)]
+          say(thirsty, 'vou pegar mais café')
+          pending.push(window.setTimeout(() => refillCoffee(sims.current, thirsty), 1_500))
+        }
+      }
+    }
+
+    const id = window.setInterval(tick, CHAT_TICK_MS)
     return () => {
       window.clearInterval(id)
       pending.forEach((timer) => window.clearTimeout(timer))

@@ -201,7 +201,9 @@ export function idleForBreak(sims: Record<AgentId, AgentSim>, targets: Record<Ag
 
 /** Os agentes pegam café na cafeteira e vão conversar em volta da mesinha. */
 export function startCoffeeBreak(sims: Record<AgentId, AgentSim>, ids: AgentId[]) {
-  ids.forEach((id, index) => {
+  ids.forEach((id) => {
+    // Cada agente tem o seu lugar na mesinha: quem chega depois entra na roda sem trombar.
+    const index = (Object.keys(AGENTS) as AgentId[]).indexOf(id)
     const sim = sims[id]
     const spot = TABLE_SPOTS[index % TABLE_SPOTS.length]
     const queueY = 7.25 + index * 0.4
@@ -219,6 +221,26 @@ export function startCoffeeBreak(sims: Record<AgentId, AgentSim>, ids: AgentId[]
       { to: spot },
     ]
   })
+}
+
+/** Já está na roda da mesinha (chegou e não está andando). */
+export function chatting(sims: Record<AgentId, AgentSim>, id: AgentId) {
+  const sim = sims[id]
+  return sim.onBreak && sim.cup && sim.path.length === 0
+}
+
+/** Vai encher a xícara de novo na cafeteira e volta para a roda. */
+export function refillCoffee(sims: Record<AgentId, AgentSim>, id: AgentId) {
+  const sim = sims[id]
+  if (!chatting(sims, id)) return
+  const spot: Point = [...sim.pos]
+  const queueY = 7.25 + (Object.keys(AGENTS) as AgentId[]).indexOf(id) * 0.4
+  sim.path = [
+    { to: [spot[0], COFFEE_LANE_Y] },
+    { to: [COFFEE_MACHINE_X, queueY], wait: 1.5 },
+    { to: [spot[0], COFFEE_LANE_Y] },
+    { to: spot },
+  ]
 }
 
 /** Fim do café: cada um volta para o seu lugar no sofá. */
