@@ -451,7 +451,7 @@ export function layoutTags(boxes: TagBox[]): TagBox[] {
 }
 
 function tagText(sim: AgentSim, target: AgentTarget) {
-  const line = sim.carrying ? 'levando um documento' : target.flash ?? (sim.onBreak ? 'tomando um café na copa' : target.task)
+  const line = sim.carrying ? 'levando um documento' : target.flash ?? (sim.onBreak ? '' : target.task)
   return line.length > 38 ? `${line.slice(0, 37)}…` : line
 }
 
@@ -473,6 +473,18 @@ function tag(sim: AgentSim, target: AgentTarget, box: TagBox) {
     box.top < box.anchorY - 34 - 1
       ? `<line x1="${box.anchorX.toFixed(1)}" y1="${(box.top + TAG_HEIGHT).toFixed(1)}" x2="${box.anchorX.toFixed(1)}" y2="${(box.anchorY - 2).toFixed(1)}" stroke="${border}" stroke-width="1" stroke-dasharray="2 2"/>`
       : ''
+
+  // Na roda de café, entre uma fala e outra: só o nome (a etiqueta mostra apenas a conversa).
+  if (!sub) {
+    return (
+      leader +
+      `<g transform="translate(${box.left.toFixed(1)} ${(box.top + 12).toFixed(1)})">` +
+      `<rect width="${box.width.toFixed(1)}" height="20" rx="8" fill="#232326" stroke="${border}"/>` +
+      `<circle cx="12" cy="10" r="4" fill="${dot}"/>` +
+      `<text x="21" y="14" font-size="11" font-weight="600" fill="#F1EFE8">${escapeXml(info.name)}</text>` +
+      `</g>`
+    )
+  }
 
   return (
     leader +
