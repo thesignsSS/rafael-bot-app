@@ -60,6 +60,7 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
     notificationType: string,
     proposalId: string | null,
     conversationId: string | null,
+    engineeringRequestId?: string | null,
   ) {
     await markAsRead(notificationId)
     setIsOpen(false)
@@ -70,6 +71,11 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
           detail: { conversationId },
         }),
       )
+      return
+    }
+
+    if (notificationType === 'engineering_request_submitted') {
+      navigate(engineeringRequestId ? `/engenharia/${engineeringRequestId}` : '/engenharia')
       return
     }
 
@@ -160,6 +166,7 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
                       item.type,
                       item.proposalId,
                       item.conversationId,
+                      item.engineeringRequestId,
                     )
                   }
                   className={`flex w-full flex-col items-start gap-1 border-b border-outline-variant px-4 py-4 text-left transition-colors last:border-b-0 hover:bg-surface-container-low ${

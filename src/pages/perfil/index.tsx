@@ -869,6 +869,7 @@ export default function PerfilPage() {
                           ? [
                               ['email_replies', 'Respostas de e-mail'],
                               ['caixa_registration', 'Robô do cadastro CAIXA'],
+                              ['engineering_requests', 'Solicitações de engenharia'],
                             ]
                           : []),
                       ].map(([value, label]) => (
