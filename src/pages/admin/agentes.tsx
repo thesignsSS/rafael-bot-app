@@ -90,7 +90,12 @@ function describe(activity: AgentActivity): Record<AgentId, Omit<AgentTarget, 'f
   return { leitora, robo, carteiro }
 }
 
-export default function AdminAgentesPage() {
+type AdminAgentesPageProps = {
+  /** Aba separada (/admin/agentes/tela): só o escritório e os números, em tela cheia. */
+  standalone?: boolean
+}
+
+export default function AdminAgentesPage({ standalone = false }: AdminAgentesPageProps) {
   const { currentUserProfile } = useAuth()
   const [activity, setActivity] = useState<AgentActivity | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -232,11 +237,54 @@ export default function AdminAgentesPage() {
     { label: 'Cadastrados hoje', value: counts?.doneToday ?? 0, tone: 'text-emerald-600' },
   ]
 
+  const scene = (
+    <svg
+      viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
+      className={standalone ? 'block h-full max-h-full w-full' : 'block h-auto w-full'}
+      preserveAspectRatio="xMidYMid meet"
+      role="img"
+      aria-label="Escritório isométrico com os agentes da Effectus trabalhando"
+    >
+      <g ref={sceneRef} />
+    </svg>
+  )
+
+  if (standalone) {
+    return (
+      <div className="flex h-screen flex-col gap-3 bg-[#141414] p-3 text-[#F1EFE8] sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-title-md font-semibold">Sala dos agentes · Effectus</p>
+          <div className="flex flex-wrap gap-2">
+            {boards.map((board) => (
+              <span key={board.label} className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-body-sm">
+                {board.label}: <strong>{board.value}</strong>
+              </span>
+            ))}
+          </div>
+        </div>
+        {error ? <p className="text-body-sm text-red-300">{error}</p> : null}
+        <div className="min-h-0 flex-1">{scene}</div>
+      </div>
+    )
+  }
+
   return (
     <div className="mx-auto max-w-6xl animate-fade-up space-y-6">
       <section className="rounded-[28px] border border-outline-variant bg-[linear-gradient(135deg,var(--color-surface-container-lowest)_0%,var(--color-surface-container-low)_100%)] p-6 shadow-[0px_10px_32px_rgba(19,27,46,0.08)] sm:p-8">
-        <p className="text-label-sm font-semibold uppercase tracking-[0.16em] text-primary/80">Administração</p>
-        <h1 className="mt-2 text-headline-xl font-semibold text-on-surface">Sala dos agentes</h1>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-label-sm font-semibold uppercase tracking-[0.16em] text-primary/80">Administração</p>
+            <h1 className="mt-2 text-headline-xl font-semibold text-on-surface">Sala dos agentes</h1>
+          </div>
+          <a
+            href="/admin/agentes/tela"
+            target="_blank"
+            rel="noopener"
+            className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface px-4 py-2 text-body-sm font-semibold text-on-surface hover:bg-surface-container-high"
+          >
+            Abrir em outra aba
+          </a>
+        </div>
         <p className="mt-3 max-w-3xl text-body-md text-on-surface-variant">
           Quem tá trabalhando fica na mesa; quem está parado vai para a copa. A leitura dos documentos, o robô
           do CAIXA Aqui e o leitor das respostas da agência, ao vivo. Atualiza a cada 5 segundos.
@@ -259,14 +307,7 @@ export default function AdminAgentesPage() {
       </div>
 
       <section className="overflow-hidden rounded-[28px] border border-outline-variant bg-[#141414] p-2 sm:p-3">
-        <svg
-          viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-          className="block h-auto w-full"
-          role="img"
-          aria-label="Escritório isométrico com os agentes da Effectus trabalhando"
-        >
-          <g ref={sceneRef} />
-        </svg>
+        {scene}
       </section>
 
       <section className="rounded-[28px] border border-outline-variant bg-surface-container-lowest p-5 sm:p-6">
