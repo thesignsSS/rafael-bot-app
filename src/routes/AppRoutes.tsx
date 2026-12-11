@@ -53,6 +53,8 @@ export function AppRoutes() {
           <Route path="/admin/whatsapp" element={<AdminWhatsAppPage />} />
           <Route path="/admin/agentes" element={<AdminAgentesPage />} />
         </Route>
+        {/* Aba separada da sala dos agentes: sem menu, em tela cheia. */}
+        <Route path="/admin/agentes/tela" element={<AdminAgentesPage standalone />} />
       </Route>
 
       <Route element={<GuestRoute />}>

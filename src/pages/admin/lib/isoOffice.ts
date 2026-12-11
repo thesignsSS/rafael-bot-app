@@ -298,19 +298,66 @@ function character(sim: AgentSim, target: AgentTarget, time: number) {
   return svg
 }
 
-function tag(sim: AgentSim, target: AgentTarget) {
+const TAG_HEIGHT = 32
+const TAG_GAP = 4
+
+export type TagBox = { left: number; top: number; width: number; anchorX: number; anchorY: number }
+
+/**
+ * Etiquetas que se encostam (agentes lado a lado, como no sofá da copa)
+ * sobem uma acima da outra; a de quem está mais à frente fica embaixo.
+ */
+export function layoutTags(boxes: TagBox[]): TagBox[] {
+  const order = boxes.map((box, index) => ({ box: { ...box }, index })).sort((a, b) => b.box.anchorY - a.box.anchorY)
+  const placed: TagBox[] = []
+
+  for (const item of order) {
+    let moved = true
+    while (moved) {
+      moved = false
+      for (const other of placed) {
+        const overlapX = item.box.left < other.left + other.width + TAG_GAP && other.left < item.box.left + item.box.width + TAG_GAP
+        const overlapY = item.box.top < other.top + TAG_HEIGHT + TAG_GAP && other.top < item.box.top + TAG_HEIGHT + TAG_GAP
+        if (overlapX && overlapY) {
+          item.box.top = other.top - TAG_HEIGHT - TAG_GAP
+          moved = true
+        }
+      }
+    }
+    placed.push(item.box)
+  }
+
+  return order.sort((a, b) => a.index - b.index).map((item) => item.box)
+}
+
+function tagText(sim: AgentSim, target: AgentTarget) {
+  const line = sim.carrying ? 'levando um documento' : target.flash ?? target.task
+  return line.length > 38 ? `${line.slice(0, 37)}…` : line
+}
+
+function tagBox(sim: AgentSim, target: AgentTarget): TagBox {
   const info = AGENTS[sim.id]
   const [sx, sy] = project(sim.pos[0], sim.pos[1], 1.8)
-  const line = sim.carrying ? 'levando um documento' : target.flash ?? target.task
+  const width = Math.max(info.name.length * 6.6 + 32, tagText(sim, target).length * 5.5 + 20)
+  const left = Math.min(Math.max(sx - width / 2, 4), VIEW_WIDTH - width - 4)
+  return { left, top: sy - 34, width, anchorX: sx, anchorY: sy }
+}
+
+function tag(sim: AgentSim, target: AgentTarget, box: TagBox) {
+  const info = AGENTS[sim.id]
+  const sub = tagText(sim, target)
   const border = target.mood === 'error' ? '#E24B4A' : target.mood === 'working' ? '#97C459' : '#5F5E5A'
   const dot = target.mood === 'error' ? '#E24B4A' : target.mood === 'working' ? '#97C459' : '#888780'
-  const sub = line.length > 38 ? `${line.slice(0, 37)}…` : line
-  const width = Math.max(info.name.length * 6.6 + 32, sub.length * 5.5 + 20)
-  const left = Math.min(Math.max(sx - width / 2, 4), VIEW_WIDTH - width - 4)
+  // Etiqueta que subiu ganha uma linha até a cabeça do agente.
+  const leader =
+    box.top < box.anchorY - 34 - 1
+      ? `<line x1="${box.anchorX.toFixed(1)}" y1="${(box.top + TAG_HEIGHT).toFixed(1)}" x2="${box.anchorX.toFixed(1)}" y2="${(box.anchorY - 2).toFixed(1)}" stroke="${border}" stroke-width="1" stroke-dasharray="2 2"/>`
+      : ''
 
   return (
-    `<g transform="translate(${left.toFixed(1)} ${(sy - 34).toFixed(1)})">` +
-    `<rect width="${width.toFixed(1)}" height="32" rx="8" fill="#232326" stroke="${border}"/>` +
+    leader +
+    `<g transform="translate(${box.left.toFixed(1)} ${box.top.toFixed(1)})">` +
+    `<rect width="${box.width.toFixed(1)}" height="${TAG_HEIGHT}" rx="8" fill="#232326" stroke="${border}"/>` +
     `<circle cx="12" cy="11" r="4" fill="${dot}"/>` +
     `<text x="21" y="15" font-size="11" font-weight="600" fill="#F1EFE8">${escapeXml(info.name)}</text>` +
     `<text x="9" y="26.5" font-size="9.5" fill="${target.mood === 'error' ? '#F7C1C1' : '#B4B2A9'}">${escapeXml(sub)}</text>` +
@@ -348,7 +395,9 @@ export function renderOffice(
   }
 
   items.sort((a, b) => a.depth - b.depth)
-  const tags = (Object.keys(AGENTS) as AgentId[]).map((id) => tag(sims[id], targets[id])).join('')
+  const ids = Object.keys(AGENTS) as AgentId[]
+  const boxes = layoutTags(ids.map((id) => tagBox(sims[id], targets[id])))
+  const tags = ids.map((id, index) => tag(sims[id], targets[id], boxes[index])).join('')
 
   return cached.floor + items.map((item) => item.svg).join('') + roomLabels() + tags
 }
