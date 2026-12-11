@@ -419,7 +419,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
       >
         <g ref={sceneRef} />
       </svg>
-      <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
+      <div className="absolute bottom-2 left-2 flex items-center gap-1.5">
         <button type="button" className={zoomButton} onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={!zoomed} aria-label="Afastar">
           −
         </button>
