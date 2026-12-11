@@ -6,6 +6,10 @@ import { fetchAgentActivity, type AgentActivity } from './lib/agentActivityApi'
 import {
   createSims,
   deliver,
+  endCoffeeBreak,
+  idleForBreak,
+  onBreak,
+  startCoffeeBreak,
   renderOffice,
   step,
   VIEW_HEIGHT,
@@ -22,8 +26,57 @@ import {
  */
 
 const POLL_MS = 5000
+const MIN_ZOOM = 1
+const MAX_ZOOM = 4
+const ZOOM_STEP = 1.4
+
+type View = { zoom: number; cx: number; cy: number }
+const FULL_VIEW: View = { zoom: 1, cx: VIEW_WIDTH / 2, cy: VIEW_HEIGHT / 2 }
+
+/** Mantém o pedaço visível dentro do escritório. */
+function clampView(view: View): View {
+  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom))
+  const halfW = VIEW_WIDTH / zoom / 2
+  const halfH = VIEW_HEIGHT / zoom / 2
+  return {
+    zoom,
+    cx: Math.min(VIEW_WIDTH - halfW, Math.max(halfW, view.cx)),
+    cy: Math.min(VIEW_HEIGHT - halfH, Math.max(halfH, view.cy)),
+  }
+}
 const FLASH_MS = 5000
 const PAPER_MS = 15_000
+/** De quanto em quanto tempo os agentes parados fazem uma pausa do café. */
+const COFFEE_EVERY_MS = 10 * 60_000
+const COFFEE_CHECK_MS = 20_000
+/** Tempo para todos pegarem o café e chegarem na mesinha. */
+const COFFEE_WALK_MS = 10_000
+const COFFEE_LINE_MS = 5_000
+
+/** Conversas da copa: [quem fala (posição na roda), fala]. */
+const COFFEE_TALKS: Array<Array<[number, string]>> = [
+  [
+    [0, 'alguém mandou documento hoje?'],
+    [1, 'nada ainda... fila zerada'],
+    [2, 'nenhum e-mail da agência também'],
+    [0, 'então bora aproveitar o café'],
+    [1, 'se chegar proposta, eu corro pra mesa'],
+  ],
+  [
+    [0, 'esse café tá bom hoje, hein'],
+    [1, 'melhor que esperar a Caixa carregar'],
+    [2, 'kkk, nem e-mail chegou'],
+    [1, 'dia tranquilo...'],
+    [0, 'aproveita, já já chega trabalho'],
+  ],
+  [
+    [0, 'ninguém pra cadastrar?'],
+    [1, 'nada. tô aqui de bobeira'],
+    [2, 'vou olhar o e-mail de novo daqui a pouco'],
+    [0, 'mais um cafezinho?'],
+    [1, 'opa, pode ser!'],
+  ],
+]
 
 function firstNames(name: string, count = 2) {
   return name
@@ -99,6 +152,9 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
   const { currentUserProfile } = useAuth()
   const [activity, setActivity] = useState<AgentActivity | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [view, setView] = useState<View>(FULL_VIEW)
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const drag = useRef<{ x: number; y: number; view: View } | null>(null)
   const sceneRef = useRef<SVGGElement | null>(null)
   const sims = useRef(createSims())
   const targets = useRef<Record<AgentId, AgentTarget>>({
@@ -112,6 +168,47 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
   const ready = useRef(false)
 
   useDocumentTitle('Sala dos agentes | Effectus')
+
+  // Pausa do café: de 10 em 10 minutos, se pelo menos dois estiverem sem nada pra fazer.
+  useEffect(() => {
+    let lastBreak = Date.now()
+    let talk = 0
+    const pending: number[] = []
+
+    const check = () => {
+      if (!ready.current || Date.now() - lastBreak < COFFEE_EVERY_MS) return
+      const ids = idleForBreak(sims.current, targets.current)
+      if (ids.length < 2) return
+      lastBreak = Date.now()
+      startCoffeeBreak(sims.current, ids)
+
+      const script = COFFEE_TALKS[talk % COFFEE_TALKS.length]
+      talk += 1
+      script.forEach(([who, text], index) => {
+        const id = ids[who % ids.length]
+        pending.push(
+          window.setTimeout(() => {
+            if (!onBreak(sims.current, id)) return
+            targets.current[id].flash = text
+            pending.push(
+              window.setTimeout(() => {
+                if (targets.current[id].flash === text) targets.current[id].flash = null
+              }, COFFEE_LINE_MS - 300),
+            )
+          }, COFFEE_WALK_MS + index * COFFEE_LINE_MS),
+        )
+      })
+      pending.push(
+        window.setTimeout(() => endCoffeeBreak(sims.current), COFFEE_WALK_MS + script.length * COFFEE_LINE_MS + 1500),
+      )
+    }
+
+    const id = window.setInterval(check, COFFEE_CHECK_MS)
+    return () => {
+      window.clearInterval(id)
+      pending.forEach((timer) => window.clearTimeout(timer))
+    }
+  }, [])
 
   // Animação: um quadro por vez, direto no SVG (sem re-render do React).
   useEffect(() => {
@@ -237,16 +334,109 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
     { label: 'Cadastrados hoje', value: counts?.doneToday ?? 0, tone: 'text-emerald-600' },
   ]
 
+  /** Ponto do escritório sob o mouse (coordenadas do desenho). */
+  const pointAt = (clientX: number, clientY: number, current: View) => {
+    const rect = svgRef.current?.getBoundingClientRect()
+    if (!rect || rect.width === 0) return { x: current.cx, y: current.cy }
+    const scale = Math.max(VIEW_WIDTH / current.zoom / rect.width, VIEW_HEIGHT / current.zoom / rect.height)
+    return {
+      x: current.cx + (clientX - (rect.left + rect.width / 2)) * scale,
+      y: current.cy + (clientY - (rect.top + rect.height / 2)) * scale,
+    }
+  }
+
+  const zoomBy = (factor: number, at?: { x: number; y: number }) => {
+    setView((current) => {
+      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * factor))
+      if (!at) return clampView({ ...current, zoom })
+      // Aproxima mantendo o ponto do mouse no mesmo lugar da tela.
+      const ratio = current.zoom / zoom
+      return clampView({ zoom, cx: at.x + (current.cx - at.x) * ratio, cy: at.y + (current.cy - at.y) * ratio })
+    })
+  }
+
+  // Rodinha do mouse: na aba separada, sempre; na página, só com Ctrl (para não travar a rolagem).
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const onWheel = (event: WheelEvent) => {
+      if (!standalone && !event.ctrlKey) return
+      event.preventDefault()
+      const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15
+      setView((current) => {
+        const at = pointAt(event.clientX, event.clientY, current)
+        const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * factor))
+        const ratio = current.zoom / zoom
+        return clampView({ zoom, cx: at.x + (current.cx - at.x) * ratio, cy: at.y + (current.cy - at.y) * ratio })
+      })
+    }
+    svg.addEventListener('wheel', onWheel, { passive: false })
+    return () => svg.removeEventListener('wheel', onWheel)
+  }, [standalone])
+
+  const viewW = VIEW_WIDTH / view.zoom
+  const viewH = VIEW_HEIGHT / view.zoom
+  const zoomed = view.zoom > 1.001
+  const zoomButton =
+    'flex h-9 min-w-9 items-center justify-center rounded-full border border-white/15 bg-[#232326]/90 px-3 text-body-md font-semibold text-[#F1EFE8] hover:bg-[#33333a] disabled:opacity-40'
+
   const scene = (
-    <svg
-      viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-      className={standalone ? 'block h-full max-h-full w-full' : 'block h-auto w-full'}
-      preserveAspectRatio="xMidYMid meet"
-      role="img"
-      aria-label="Escritório isométrico com os agentes da Effectus trabalhando"
-    >
-      <g ref={sceneRef} />
-    </svg>
+    <div className="relative h-full">
+      <svg
+        ref={svgRef}
+        viewBox={`${(view.cx - viewW / 2).toFixed(1)} ${(view.cy - viewH / 2).toFixed(1)} ${viewW.toFixed(1)} ${viewH.toFixed(1)}`}
+        className={`${standalone ? 'block h-full max-h-full w-full' : 'block h-auto w-full'} touch-none select-none ${
+          zoomed ? 'cursor-grab active:cursor-grabbing' : ''
+        }`}
+        preserveAspectRatio="xMidYMid meet"
+        role="img"
+        aria-label="Escritório isométrico com os agentes da Effectus trabalhando"
+        onDoubleClick={(event) => zoomBy(ZOOM_STEP, pointAt(event.clientX, event.clientY, view))}
+        onPointerDown={(event) => {
+          if (!zoomed) return
+          drag.current = { x: event.clientX, y: event.clientY, view }
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerMove={(event) => {
+          const start = drag.current
+          const rect = svgRef.current?.getBoundingClientRect()
+          if (!start || !rect || rect.width === 0) return
+          const scale = Math.max(VIEW_WIDTH / start.view.zoom / rect.width, VIEW_HEIGHT / start.view.zoom / rect.height)
+          setView(
+            clampView({
+              ...start.view,
+              cx: start.view.cx - (event.clientX - start.x) * scale,
+              cy: start.view.cy - (event.clientY - start.y) * scale,
+            }),
+          )
+        }}
+        onPointerUp={() => {
+          drag.current = null
+        }}
+        onPointerCancel={() => {
+          drag.current = null
+        }}
+      >
+        <g ref={sceneRef} />
+      </svg>
+      <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
+        <button type="button" className={zoomButton} onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={!zoomed} aria-label="Afastar">
+          −
+        </button>
+        <button
+          type="button"
+          className={zoomButton}
+          onClick={() => zoomBy(ZOOM_STEP)}
+          disabled={view.zoom >= MAX_ZOOM - 0.001}
+          aria-label="Aproximar"
+        >
+          +
+        </button>
+        <button type="button" className={`${zoomButton} text-body-sm`} onClick={() => setView(FULL_VIEW)} disabled={!zoomed}>
+          Ver tudo
+        </button>
+      </div>
+    </div>
   )
 
   if (standalone) {
@@ -287,7 +477,8 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
         </div>
         <p className="mt-3 max-w-3xl text-body-md text-on-surface-variant">
           Quem tá trabalhando fica na mesa; quem está parado vai para a copa. A leitura dos documentos, o robô
-          do CAIXA Aqui e o leitor das respostas da agência, ao vivo. Atualiza a cada 5 segundos.
+          do CAIXA Aqui e o leitor das respostas da agência, ao vivo. Atualiza a cada 5 segundos. Use o + e o − (ou
+          Ctrl + rodinha do mouse, ou dois cliques) para dar zoom, e arraste para andar pela sala.
         </p>
       </section>
 

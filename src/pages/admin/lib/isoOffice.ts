@@ -27,6 +27,10 @@ type AgentSim = {
   carrying: boolean
   /** Para onde foi da última vez (mesa ou copa), para notar mudança de humor. */
   placedFor: Mood | null
+  /** Na pausa do café com os colegas. */
+  onBreak: boolean
+  /** Segurando uma xícara de café. */
+  cup: boolean
 }
 
 const TILE = 26
@@ -110,7 +114,16 @@ function roomAt(pos: Point): AgentId | 'copa' {
 }
 
 export function createSims(): Record<AgentId, AgentSim> {
-  const make = (id: AgentId): AgentSim => ({ id, pos: AGENTS[id].sofa, path: [], waiting: 0, carrying: false, placedFor: null })
+  const make = (id: AgentId): AgentSim => ({
+    id,
+    pos: AGENTS[id].sofa,
+    path: [],
+    waiting: 0,
+    carrying: false,
+    placedFor: null,
+    onBreak: false,
+    cup: false,
+  })
   return { leitora: make('leitora'), robo: make('robo'), carteiro: make('carteiro') }
 }
 
@@ -119,6 +132,13 @@ const atDesk = (mood: Mood) => mood !== 'idle'
 /** Leva o agente ao lugar certo quando o humor muda (mesa ou copa). */
 function place(sim: AgentSim, mood: Mood) {
   const wantsDesk = atDesk(mood)
+  // Chegou trabalho no meio do café: larga a xícara e vai para a mesa.
+  if (sim.onBreak && wantsDesk && !sim.carrying) {
+    sim.path = []
+    sim.waiting = 0
+    sim.onBreak = false
+    sim.cup = false
+  }
   if (sim.path.length > 0 || sim.carrying) return
   if (sim.placedFor !== null && atDesk(sim.placedFor) === wantsDesk) return
   const target = wantsDesk ? seatOf(sim.id) : AGENTS[sim.id].sofa
@@ -145,6 +165,8 @@ export function deliver(
   const homeId: AgentId | 'copa' = atDesk(mood) ? from : 'copa'
   const go = route(sim.pos, roomAt(sim.pos), besideDesk(to), to)
   const back = route(besideDesk(to), to, home, homeId)
+  sim.onBreak = false
+  sim.cup = false
   sim.carrying = true
   sim.path = [
     ...go.slice(0, -1).map((point) => ({ to: point })),
@@ -158,6 +180,69 @@ export function deliver(
     },
     ...back.map((point) => ({ to: point })),
   ]
+}
+
+/** Em frente à cafeteira (uma vaga por agente) e em volta da mesinha da copa. */
+const COFFEE_MACHINE_X = 1.6
+const COFFEE_LANE_Y = 7.65
+const TABLE_SPOTS: Point[] = [
+  [6.35, 8.55],
+  [7.5, 7.65],
+  [8.65, 8.55],
+]
+
+/** Agentes parados na copa, livres para uma pausa do café. */
+export function idleForBreak(sims: Record<AgentId, AgentSim>, targets: Record<AgentId, AgentTarget>): AgentId[] {
+  return (Object.keys(AGENTS) as AgentId[]).filter((id) => {
+    const sim = sims[id]
+    return targets[id].mood === 'idle' && !sim.carrying && !sim.onBreak && sim.path.length === 0 && roomAt(sim.pos) === 'copa'
+  })
+}
+
+/** Os agentes pegam café na cafeteira e vão conversar em volta da mesinha. */
+export function startCoffeeBreak(sims: Record<AgentId, AgentSim>, ids: AgentId[]) {
+  ids.forEach((id, index) => {
+    const sim = sims[id]
+    const spot = TABLE_SPOTS[index % TABLE_SPOTS.length]
+    const queueY = 7.25 + index * 0.4
+    sim.onBreak = true
+    sim.path = [
+      { to: [sim.pos[0], queueY] },
+      {
+        to: [COFFEE_MACHINE_X, queueY],
+        wait: 1.2,
+        onArrive: () => {
+          sim.cup = true
+        },
+      },
+      { to: [spot[0], COFFEE_LANE_Y] },
+      { to: spot },
+    ]
+  })
+}
+
+/** Fim do café: cada um volta para o seu lugar no sofá. */
+export function endCoffeeBreak(sims: Record<AgentId, AgentSim>) {
+  for (const sim of Object.values(sims)) {
+    if (!sim.onBreak) continue
+    const last = sim.path[sim.path.length - 1]?.to ?? sim.pos
+    const sofa = AGENTS[sim.id].sofa
+    sim.path.push(
+      { to: [last[0], COFFEE_LANE_Y] },
+      { to: [sofa[0], COFFEE_LANE_Y] },
+      {
+        to: sofa,
+        onArrive: () => {
+          sim.onBreak = false
+          sim.cup = false
+        },
+      },
+    )
+  }
+}
+
+export function onBreak(sims: Record<AgentId, AgentSim>, id: AgentId) {
+  return sims[id].onBreak
 }
 
 export function step(sims: Record<AgentId, AgentSim>, targets: Record<AgentId, AgentTarget>, dt: number) {
@@ -295,6 +380,19 @@ function character(sim: AgentSim, target: AgentTarget, time: number) {
     svg += box(bx + 0.08, by + 0.38, z + 0.45 + bob, 0.3, 0.04, 0.36, '#FFFFFF')
   }
 
+  if (sim.cup) {
+    // Xícara na mão, com o café por cima e um fiozinho de vapor.
+    const cz = z + 0.52 + bob
+    svg += box(bx + 0.5, by + 0.14, cz, 0.13, 0.13, 0.15, '#F1EFE8', fade)
+    svg += box(bx + 0.52, by + 0.16, cz + 0.15, 0.09, 0.09, 0.005, '#4a2f1d', fade)
+    if (!walking) {
+      const [sx, sy] = project(bx + 0.56, by + 0.2, cz + 0.2)
+      const drift = Math.sin(time * 2.2) * 2
+      const steam = (0.35 + 0.25 * Math.sin(time * 3)).toFixed(2)
+      svg += `<path d="M${sx.toFixed(1)} ${sy.toFixed(1)} q${(3 + drift).toFixed(1)} -4 0 -8 q${(-3 - drift).toFixed(1)} -4 0 -8" fill="none" stroke="#D3D1C7" stroke-width="1.2" stroke-linecap="round" opacity="${steam}"/>`
+    }
+  }
+
   return svg
 }
 
@@ -331,7 +429,7 @@ export function layoutTags(boxes: TagBox[]): TagBox[] {
 }
 
 function tagText(sim: AgentSim, target: AgentTarget) {
-  const line = sim.carrying ? 'levando um documento' : target.flash ?? target.task
+  const line = sim.carrying ? 'levando um documento' : target.flash ?? (sim.onBreak ? 'tomando um café na copa' : target.task)
   return line.length > 38 ? `${line.slice(0, 37)}…` : line
 }
 
