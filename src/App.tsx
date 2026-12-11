@@ -1,6 +1,7 @@
 import { AssistantWidget } from './components/assistant/AssistantWidget'
 import { WhatsAppBotNotice } from './components/assistant/WhatsAppBotNotice'
 import { ChatWidget } from './components/chat/ChatWidget'
+import { useLocation } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { AuthProvider } from './contexts/AuthProvider'
 import { useAuth } from './contexts/auth-context'
@@ -60,6 +61,21 @@ function AppContent() {
   return <AppRoutes />
 }
 
+/** Páginas em tela cheia, para deixar abertas num monitor: sem chat, assistente nem avisos flutuantes. */
+const BARE_PAGES = ['/admin/agentes/tela']
+
+function FloatingWidgets() {
+  const { pathname } = useLocation()
+  if (BARE_PAGES.includes(pathname.replace(/\/+$/, ''))) return null
+  return (
+    <>
+      <WhatsAppBotNotice />
+      <ChatWidget />
+      <AssistantWidget />
+    </>
+  )
+}
+
 function App() {
   return (
     <PreferencesProvider>
@@ -69,9 +85,7 @@ function App() {
         <BrazilThemeCelebration />
         <IncomeFormalAnnouncementModal />
         <BrazucaThemeNotice />
-        <WhatsAppBotNotice />
-        <ChatWidget />
-        <AssistantWidget />
+        <FloatingWidgets />
         <Toaster position="top-center" richColors />
       </AuthProvider>
     </PreferencesProvider>
