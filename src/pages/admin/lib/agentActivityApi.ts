@@ -1,0 +1,47 @@
+/** Sala dos agentes: o que cada agente está fazendo (GET /api/agents/activity, só admin). */
+
+const formSubmissionApiUrl = import.meta.env.VITE_FORM_SUBMISSION_API_URL
+const formSubmissionApiKey = import.meta.env.VITE_FORM_SUBMISSION_API_KEY
+
+export type AgentActivity = {
+  robot: { state: string; online: boolean; message: string | null }
+  reading: Array<{ id: string; proposalId: string; clientName: string }>
+  running: { id: string; proposalId: string; clientName: string; person: string } | null
+  counts: { queued: number; missingData: number; toReview: number; failed: number; doneToday: number }
+  recent: Array<{
+    id: string
+    proposalId: string
+    clientName: string
+    status: string
+    statusLabel: string
+    updatedAt: string
+  }>
+  email: {
+    configured: boolean
+    running: boolean
+    lastStartedAt: string | null
+    lastFinishedAt: string | null
+    lastRecorded: number | null
+    lastError: string | null
+  } | null
+}
+
+export async function fetchAgentActivity(userId: string): Promise<AgentActivity> {
+  if (!formSubmissionApiUrl || !formSubmissionApiKey) {
+    throw new Error('Servidor não configurado.')
+  }
+
+  const url = new URL(formSubmissionApiUrl.replace(/\/form-submissions\/?$/, '/agents/activity'))
+  url.searchParams.set('userId', userId)
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${formSubmissionApiKey}` } })
+  const data = (await response.json().catch(() => null)) as
+    | { ok: true; activity: AgentActivity }
+    | { ok: false; error?: string }
+    | null
+
+  if (!response.ok || !data || !data.ok) {
+    throw new Error((data && !data.ok && data.error) || 'Não foi possível carregar os agentes.')
+  }
+
+  return data.activity
+}
