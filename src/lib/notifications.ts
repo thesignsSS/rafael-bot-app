@@ -16,6 +16,8 @@ export type NotificationItem = {
     | 'caixa_registration_attention'
     | 'caixa_robot_session_lost'
     | 'engineering_request_submitted'
+    | 'engineering_request_status_changed'
+    | 'engineering_request_comment_added'
     | 'chat_message'
   title: string
   message: string
