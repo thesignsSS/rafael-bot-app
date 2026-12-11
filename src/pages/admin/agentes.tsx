@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/auth-context'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { fetchAgentActivity, type AgentActivity } from './lib/agentActivityApi'
+import { createCopaTalk, type Chat } from './lib/copaChats'
 import {
   createSims,
   deliver,
@@ -54,81 +55,6 @@ const CHAT_TICK_MS = 1_000
 const CHAT_LINE_MS = 5_000
 /** A cada tantas conversas, alguém vai encher a xícara de novo. */
 const REFILL_EVERY = 3
-
-/** Papo da copa: [quem fala (posição na roda), fala]. Até 38 letras por fala (cabe na etiqueta). */
-const CHATS: Array<Array<[number, string]>> = [
-  // Vida dos corretores
-  [
-    [0, 'viu o corretor que vendeu 3 casas?'],
-    [1, 'vi! tá on fire esse mês'],
-    [0, 'e mandou os documentos certinhos'],
-    [1, 'milagre, hein kkk'],
-  ],
-  [
-    [0, 'a corretora mandou o RG torto de novo'],
-    [1, 'já sei ler de cabeça pra baixo'],
-    [0, 'pelo menos dessa vez tava nítido'],
-  ],
-  [
-    [0, 'um corretor tá de férias na praia'],
-    [1, 'e mandou proposta lá do Cumbuco'],
-    [0, 'trabalha até de chinelo kkk'],
-  ],
-  [
-    [0, 'um corretor perguntou se sou gente'],
-    [1, 'e tu respondeu o quê?'],
-    [0, 'que sou só muito organizado'],
-  ],
-  [
-    [0, 'cliente mandou print do comprovante'],
-    [1, 'print do print, ainda por cima'],
-    [0, 'o corretor jurou que era o original'],
-    [1, 'kkk clássico'],
-  ],
-  [
-    [0, 'fim de mês vai chover proposta'],
-    [1, 'os corretores já tão avisando'],
-    [0, 'então deixa eu tomar café agora'],
-  ],
-  // Sistema da Caixa
-  [
-    [0, 'o CAIXA Aqui tá lento hoje'],
-    [1, 'o menu demorou 4 segundos...'],
-    [0, 'recorde! comemora com café'],
-  ],
-  [
-    [0, 'a sessão da Caixa caiu hoje?'],
-    [1, 'não, tá firme desde cedo'],
-    [0, 'bate na madeira!'],
-  ],
-  [
-    [0, 'chegou CEP que a Caixa não conhece'],
-    [1, 'achei o certo nos Correios'],
-    [0, 'trabalho em equipe é outra coisa'],
-  ],
-  [
-    [0, 'a Caixa trocou o nome do órgão emissor'],
-    [1, 'de novo? já é a terceira vez'],
-    [0, 'anota aí que eu esqueço'],
-    [1, 'robô não esquece, né kkk'],
-  ],
-  [
-    [0, 'a agência respondeu rápido hoje'],
-    [1, 'deve ter tomado café também'],
-    [0, 'café move o mundo'],
-  ],
-  // Café
-  [
-    [0, 'esse café tá forte, hein'],
-    [1, 'do jeito que eu gosto'],
-    [0, 'mais um pouco e eu leio PDF sem OCR'],
-  ],
-  [
-    [0, 'quem fez esse café merece aumento'],
-    [1, 'fui eu, ué'],
-    [0, 'então tá contratado de novo'],
-  ],
-]
 
 function firstNames(name: string, count = 2) {
   return name
@@ -222,10 +148,12 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
   useDocumentTitle('Sala dos agentes | Effectus')
 
   // Sem trabalho: quem está parado vai para a mesinha da copa, toma café e bate papo
-  // (corretores, sistema da Caixa, café) até chegar trabalho.
+  // até chegar trabalho. Os papos são montados na hora (lib/copaChats), sobre todos os
+  // processos da Effectus e o movimento real do sistema.
   useEffect(() => {
     let idleSince: number | null = null
-    let chat = Math.floor(Math.random() * CHATS.length)
+    const talk = createCopaTalk()
+    let script: Chat | null = null
     let line = 0
     let nextLineAt = 0
     let chatsDone = 0
@@ -269,7 +197,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
       const inCircle = ids.filter((id) => chatting(sims_, id))
       if (inCircle.length < 2 || now < nextLineAt) return
 
-      const script = CHATS[chat % CHATS.length]
+      script ??= talk.next(previous.current)
       const [who, text] = script[line]
       say(inCircle[who % inCircle.length], text)
       line += 1
@@ -278,7 +206,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
       if (line >= script.length) {
         // Fim do assunto: uma pausa e outro assunto (sem repetir o mesmo em seguida).
         line = 0
-        chat = (chat + 1 + Math.floor(Math.random() * (CHATS.length - 1))) % CHATS.length
+        script = null
         chatsDone += 1
         nextLineAt = now + CHAT_LINE_MS * 2
         if (chatsDone % REFILL_EVERY === 0) {

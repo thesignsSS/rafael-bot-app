@@ -24,6 +24,17 @@ export type AgentActivity = {
     lastRecorded: number | null
     lastError: string | null
   } | null
+  /** Movimento do escritório, para o papo da copa (pode faltar). */
+  office?: {
+    proposalsByStatus: Record<string, number>
+    proposalsToday: number
+    proposalsThisMonth: number
+    engineeringByStatus: Record<string, number>
+    engineeringToday: number
+    topBrokersThisMonth: Array<{ name: string; count: number }>
+    latestClients: string[]
+    latestCities: string[]
+  } | null
 }
 
 export async function fetchAgentActivity(userId: string): Promise<AgentActivity> {
