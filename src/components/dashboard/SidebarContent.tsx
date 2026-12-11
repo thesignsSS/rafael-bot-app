@@ -143,6 +143,13 @@ export function SidebarContent({
               onNavigate={onNavigate}
               isCollapsed={isCollapsed}
             />
+            <SidebarNavItem
+              icon="smart_toy"
+              label="Sala dos agentes"
+              to="/admin/agentes"
+              onNavigate={onNavigate}
+              isCollapsed={isCollapsed}
+            />
           </>
         ) : null}
         <SidebarNavButton icon="history" label="Histórico" isCollapsed={isCollapsed} />

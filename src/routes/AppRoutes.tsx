@@ -3,6 +3,7 @@ import { GuestRoute } from '../components/auth/GuestRoute'
 import { ProtectedRoute } from '../components/auth/ProtectedRoute'
 import { DashboardLayout } from '../layouts/DashboardLayout'
 import AdminPage from '../pages/admin'
+import AdminAgentesPage from '../pages/admin/agentes'
 import AdminWhatsAppPage from '../pages/admin/whatsapp'
 import CadastroPage from '../pages/cadastro'
 import CertidoesPage from '../pages/certidoes'
@@ -50,6 +51,7 @@ export function AppRoutes() {
         <Route element={<DashboardLayout />}>
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/whatsapp" element={<AdminWhatsAppPage />} />
+          <Route path="/admin/agentes" element={<AdminAgentesPage />} />
         </Route>
       </Route>
 
