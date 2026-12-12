@@ -301,6 +301,7 @@ export const CAIXA_FIELD_GROUPS: Array<{ title: string; fields: string[] }> = [
       'Renda Líquida',
       'Documento de Comprovante de Renda',
       'Data do Comprovante de Renda',
+      'Alertas da Renda',
     ],
   },
   {
