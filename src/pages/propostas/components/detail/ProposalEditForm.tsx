@@ -137,6 +137,30 @@ export function ProposalEditForm({
             className="rounded-lg border border-outline-variant bg-surface px-3 py-2 text-body-md text-on-surface outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
         </label>
+
+        <p className="text-body-sm text-on-surface-variant md:col-span-2">
+          Renda informal: só para cliente sem comprovante de renda. Preencha com o que o cliente
+          declarou e escreva a função dele nas informações adicionais.
+        </p>
+        <EditField
+          label="Renda mensal informal declarada"
+          value={draft.informalIncome}
+          onChange={(value) => onChange('informalIncome', value.replace(/[^\d.,]/g, ''))}
+          inputMode="decimal"
+          maxLength={12}
+        />
+        <label className="flex flex-col gap-1">
+          <span className="text-label-sm font-medium text-on-surface-variant">
+            Trabalha nisso desde
+          </span>
+          <input
+            type="month"
+            value={draft.informalStartMonth}
+            onChange={(event) => onChange('informalStartMonth', event.target.value)}
+            max={new Date().toISOString().slice(0, 7)}
+            className="h-10 rounded-lg border border-outline-variant bg-surface px-3 text-body-md text-on-surface outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/20"
+          />
+        </label>
       </div>
 
       <div className="mt-5 flex justify-end gap-3">

@@ -1,3 +1,4 @@
+import { INFORMAL_INCOME_KEY, INFORMAL_START_KEY, readFormText } from '../../home/lib/informalIncome'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
@@ -702,6 +703,18 @@ export default function ProposalDetailPage() {
                 <p className="mt-3 whitespace-pre-wrap text-body-md text-on-surface-variant">
                   {proposal.additionalInfo || 'Nenhuma informação adicional registrada.'}
                 </p>
+                {readFormText(proposal.formData, INFORMAL_INCOME_KEY) ||
+                readFormText(proposal.formData, INFORMAL_START_KEY) ? (
+                  <p className="mt-3 text-body-md text-on-surface-variant">
+                    <span className="font-semibold text-on-surface">Renda informal declarada:</span>{' '}
+                    {readFormText(proposal.formData, INFORMAL_INCOME_KEY)
+                      ? `R$ ${readFormText(proposal.formData, INFORMAL_INCOME_KEY)}`
+                      : 'valor não informado'}
+                    {readFormText(proposal.formData, INFORMAL_START_KEY)
+                      ? ` · desde ${readFormText(proposal.formData, INFORMAL_START_KEY)}`
+                      : ''}
+                  </p>
+                ) : null}
               </section>
             </div>
 

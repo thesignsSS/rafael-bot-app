@@ -1,3 +1,4 @@
+import { INFORMAL_INCOME_KEY, INFORMAL_START_KEY, monthToCaixaDate } from '../lib/informalIncome'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -362,8 +363,8 @@ export function useProposalForm() {
           'UF do Imóvel': propertyState,
           'Informações Adicionais': additionalInfo.trim(),
           // Renda informal declarada pelo cliente (cadastro CAIXA).
-          'Renda Mensal Informal Declarada': informalIncome.trim(),
-          'Início da Atividade Informal': monthToCaixaDate(informalStartMonth),
+          [INFORMAL_INCOME_KEY]: informalIncome.trim(),
+          [INFORMAL_START_KEY]: monthToCaixaDate(informalStartMonth),
         },
         documents,
       })
@@ -469,10 +470,4 @@ export function useProposalForm() {
     handleSubmit,
     ...cityCombobox,
   }
-}
-
-/** "2021-05" (campo de mês) → "05/2021" (mês/ano para o cadastro). */
-function monthToCaixaDate(value: string): string {
-  const match = value.match(/^(\d{4})-(\d{2})$/)
-  return match ? `${match[2]}/${match[1]}` : ''
 }
