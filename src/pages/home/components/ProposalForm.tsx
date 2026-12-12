@@ -1,6 +1,7 @@
 import { Icon } from '../../../components/ui/Icon'
 import { useProposalForm } from '../hooks/useProposalForm'
 import { AdditionalInfoSection } from './AdditionalInfoSection'
+import { InformalIncomeSection } from './InformalIncomeSection'
 import { BankSelectionSection } from './BankSelectionSection'
 import { BrokerDataSection } from './BrokerDataSection'
 import { ClientDataSection } from './ClientDataSection'
@@ -109,6 +110,13 @@ export function ProposalForm() {
         <AdditionalInfoSection
           additionalInfo={form.additionalInfo}
           onAdditionalInfoChange={form.setAdditionalInfo}
+        />
+
+        <InformalIncomeSection
+          informalIncome={form.informalIncome}
+          informalStartMonth={form.informalStartMonth}
+          onInformalIncomeChange={form.setInformalIncome}
+          onInformalStartMonthChange={form.setInformalStartMonth}
         />
 
         <ProposalSummary

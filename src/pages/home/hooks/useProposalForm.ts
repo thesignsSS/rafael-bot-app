@@ -36,6 +36,8 @@ type ProposalFormDraft = {
   selectedBank: ProposalBank | ''
   city: string
   additionalInfo: string
+  informalIncome?: string
+  informalStartMonth?: string
 }
 
 export function useProposalForm() {
@@ -56,6 +58,8 @@ export function useProposalForm() {
   const [bankError, setBankError] = useState('')
   const [extraFiles, setExtraFiles] = useState<File[]>([])
   const [additionalInfo, setAdditionalInfo] = useState('')
+  const [informalIncome, setInformalIncome] = useState('')
+  const [informalStartMonth, setInformalStartMonth] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const hasHydratedDraftRef = useRef(false)
   const cityCombobox = useCityCombobox(propertyState)
@@ -217,6 +221,14 @@ export function useProposalForm() {
       if (typeof draft.additionalInfo === 'string') {
         setAdditionalInfo(draft.additionalInfo)
       }
+
+      if (typeof draft.informalIncome === 'string') {
+        setInformalIncome(draft.informalIncome)
+      }
+
+      if (typeof draft.informalStartMonth === 'string') {
+        setInformalStartMonth(draft.informalStartMonth)
+      }
     } catch {
       sessionStorage.removeItem(PROPOSAL_DRAFT_STORAGE_KEY)
     }
@@ -238,11 +250,15 @@ export function useProposalForm() {
       selectedBank,
       city: cityCombobox.city,
       additionalInfo,
+      informalIncome,
+      informalStartMonth,
     }
 
     sessionStorage.setItem(PROPOSAL_DRAFT_STORAGE_KEY, JSON.stringify(draft))
   }, [
     additionalInfo,
+    informalIncome,
+    informalStartMonth,
     brokerPhone,
     cityCombobox.city,
     clientCpf,
@@ -345,6 +361,9 @@ export function useProposalForm() {
           'Município do Imóvel': cityCombobox.city,
           'UF do Imóvel': propertyState,
           'Informações Adicionais': additionalInfo.trim(),
+          // Renda informal declarada pelo cliente (cadastro CAIXA).
+          'Renda Mensal Informal Declarada': informalIncome.trim(),
+          'Início da Atividade Informal': monthToCaixaDate(informalStartMonth),
         },
         documents,
       })
@@ -390,6 +409,8 @@ export function useProposalForm() {
     selectedBank,
     brokerPhone,
     additionalInfo,
+    informalIncome,
+    informalStartMonth,
     extraFiles,
     cityCombobox.city,
     validateClientCpf,
@@ -427,6 +448,10 @@ export function useProposalForm() {
     extraFiles,
     additionalInfo,
     setAdditionalInfo,
+    informalIncome,
+    setInformalIncome,
+    informalStartMonth,
+    setInformalStartMonth,
     isSubmitting,
     clientLabel,
     emailLabel,
@@ -444,4 +469,10 @@ export function useProposalForm() {
     handleSubmit,
     ...cityCombobox,
   }
+}
+
+/** "2021-05" (campo de mês) → "05/2021" (mês/ano para o cadastro). */
+function monthToCaixaDate(value: string): string {
+  const match = value.match(/^(\d{4})-(\d{2})$/)
+  return match ? `${match[2]}/${match[1]}` : ''
 }

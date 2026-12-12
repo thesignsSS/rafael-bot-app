@@ -335,6 +335,9 @@ export const CAIXA_FIELD_HINTS: Record<string, string> = {
     'Ex.: CONTRACHEQUE/HOLLERITH, DECORE, EXTRATO DE BENEFÍCIO PREVIDENCIÁRIO. Vazio: o robô usa contracheque',
   'Data do Comprovante de Renda':
     'Mês/ano do documento, ex.: 11/2026. Prazo da Caixa: até 2 meses atrás; notas rurais, 12 meses; declaração de IR: mês da entrega da do último ano. Vazio ou fora do prazo: o robô não cadastra',
+  'Atividade da Renda Informal': 'Da lista informal da Caixa, a mais parecida com a função do cliente',
+  'Data de Início da Renda Informal': 'Desde quando o cliente trabalha nisso, como ele declarou (DD/MM/AAAA). Não invente',
+  'Renda Informal Líquida Mensal': 'Renda mensal que o cliente declarou (um valor só). Não invente',
   'Alertas da Renda':
     'O que impede usar a renda pela regra da Caixa. Confira, corrija e apague o alerta para mandar ao robô',
 }
