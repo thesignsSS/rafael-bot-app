@@ -1,3 +1,10 @@
+import {
+  INFORMAL_INCOME_KEY,
+  INFORMAL_START_KEY,
+  caixaDateToMonth,
+  monthToCaixaDate,
+  readFormText,
+} from '../../home/lib/informalIncome'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -49,6 +56,10 @@ export type ProposalEditDraft = {
   propertyCity: string
   propertyState: string
   additionalInfo: string
+  /** Renda mensal informal que o cliente declarou (cliente sem comprovante). */
+  informalIncome: string
+  /** Desde quando trabalha nisso, no formato do campo de mês ("2021-05"). */
+  informalStartMonth: string
 }
 
 export type ProposalDocumentPreview = {
@@ -176,6 +187,8 @@ export function useProposalDetailPage() {
       propertyCity: proposal.property.city,
       propertyState: proposal.property.state,
       additionalInfo: proposal.additionalInfo,
+      informalIncome: readFormText(proposal.formData, INFORMAL_INCOME_KEY),
+      informalStartMonth: caixaDateToMonth(proposal.formData[INFORMAL_START_KEY]),
     })
   }, [isEditing, proposal])
 
@@ -262,6 +275,8 @@ export function useProposalDetailPage() {
       propertyCity: proposal.property.city,
       propertyState: proposal.property.state,
       additionalInfo: proposal.additionalInfo,
+      informalIncome: readFormText(proposal.formData, INFORMAL_INCOME_KEY),
+      informalStartMonth: caixaDateToMonth(proposal.formData[INFORMAL_START_KEY]),
     })
     setIsEditing(true)
   }, [isBrokerReadOnly, proposal])
@@ -312,6 +327,8 @@ export function useProposalDetailPage() {
           'Município do Imóvel': editDraft.propertyCity.trim(),
           'UF do Imóvel': editDraft.propertyState.trim(),
           'Informações Adicionais': editDraft.additionalInfo.trim(),
+          [INFORMAL_INCOME_KEY]: editDraft.informalIncome.trim(),
+          [INFORMAL_START_KEY]: monthToCaixaDate(editDraft.informalStartMonth),
         },
       })
 
