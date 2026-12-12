@@ -334,7 +334,9 @@ export const CAIXA_FIELD_HINTS: Record<string, string> = {
   'Documento de Comprovante de Renda':
     'Ex.: CONTRACHEQUE/HOLLERITH, DECORE, EXTRATO DE BENEFÍCIO PREVIDENCIÁRIO. Vazio: o robô usa contracheque',
   'Data do Comprovante de Renda':
-    'Mês/ano, ex.: 11/2026 (a Caixa aceita até 2 meses atrás). Vazio: o robô usa o mês passado',
+    'Mês/ano do documento, ex.: 11/2026. Prazo da Caixa: até 2 meses atrás; notas rurais, 12 meses; declaração de IR: mês da entrega da do último ano. Vazio ou fora do prazo: o robô não cadastra',
+  'Alertas da Renda':
+    'O que impede usar a renda pela regra da Caixa. Confira, corrija e apague o alerta para mandar ao robô',
 }
 
 export type CaixaBadgeTone = 'primary' | 'amber' | 'emerald' | 'error' | 'neutral' | 'sky'
