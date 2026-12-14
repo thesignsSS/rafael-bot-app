@@ -109,7 +109,7 @@ export function SidebarContent({
                 (pathname === '/engenharia' || pathname.startsWith('/engenharia/')) &&
                 !pathname.startsWith(LAUDO_PATH),
             },
-            ...(isAdmin ? [{ label: 'Consulta de laudo', to: LAUDO_PATH }] : []),
+            ...(isAdmin || currentUserProfile?.canConsultLaudo ? [{ label: 'Consulta de laudo', to: LAUDO_PATH }] : []),
           ]}
           onNavigate={onNavigate}
           isCollapsed={isCollapsed}
