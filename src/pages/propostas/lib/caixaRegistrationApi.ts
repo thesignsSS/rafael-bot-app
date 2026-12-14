@@ -3,6 +3,8 @@
  * docs/ESTADO-ATUAL.md#contrato-do-cadastro-caixa.
  */
 
+import type { ItbiSource } from './itbi/itbiTypes'
+
 const formSubmissionApiUrl = import.meta.env.VITE_FORM_SUBMISSION_API_URL
 const formSubmissionApiKey = import.meta.env.VITE_FORM_SUBMISSION_API_KEY
 
@@ -399,4 +401,11 @@ export async function sendCaixaRobotLiveInput(userId: string, input: CaixaRobotL
       body: JSON.stringify({ userId, input }),
     }),
   )
+}
+
+/** Dados do requerimento de ITBI: espelho da proposta (SIOPI) completado pelo Cadastro CAIXA. Só admin. */
+export async function fetchItbiSource(proposalId: string, userId: string) {
+  const url = new URL(apiUrl(`/proposals/${proposalId}/caixa-registration/itbi`))
+  url.searchParams.set('brokerUserId', userId)
+  return parse<ItbiSource>(await fetch(url, { headers: headers() }))
 }
