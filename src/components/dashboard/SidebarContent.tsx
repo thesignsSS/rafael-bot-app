@@ -9,7 +9,10 @@ import { usePendingProposalIndicator } from '../../hooks/usePendingProposalIndic
 import { ThemeBrandMark } from '../brand/ThemeBrandMark'
 import { Icon } from '../ui/Icon'
 import { SidebarNavButton } from './SidebarNavButton'
+import { SidebarNavGroup } from './SidebarNavGroup'
 import { SidebarNavItem } from './SidebarNavItem'
+
+const LAUDO_PATH = '/engenharia/laudo'
 
 type SidebarContentProps = {
   onNavigate?: () => void
@@ -94,10 +97,20 @@ export function SidebarContent({
           onNavigate={onNavigate}
           isCollapsed={isCollapsed}
         />
-        <SidebarNavItem
+        <SidebarNavGroup
           icon="engineering"
-          label="Solicitações de Engenharia"
-          to="/engenharia"
+          label="Engenharia"
+          basePath="/engenharia"
+          items={[
+            {
+              label: 'Solicitações de engenharia',
+              to: '/engenharia',
+              activeWhen: (pathname) =>
+                (pathname === '/engenharia' || pathname.startsWith('/engenharia/')) &&
+                !pathname.startsWith(LAUDO_PATH),
+            },
+            ...(isAdmin ? [{ label: 'Consulta de laudo', to: LAUDO_PATH }] : []),
+          ]}
           onNavigate={onNavigate}
           isCollapsed={isCollapsed}
         />

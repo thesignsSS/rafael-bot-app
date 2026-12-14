@@ -10,6 +10,7 @@ import CertidoesPage from '../pages/certidoes'
 import EngenhariaRequestsPage from '../pages/engenharia'
 import EngenhariaRequestDetailPage from '../pages/engenharia/detail'
 import EngenhariaNovaPage from '../pages/engenharia/nova'
+import LaudoConsultaPage from '../pages/engenharia/laudo'
 import HomePage from '../pages/home'
 import LoginPage from '../pages/login'
 import PerfilPage from '../pages/perfil'
@@ -52,6 +53,7 @@ export function AppRoutes() {
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/whatsapp" element={<AdminWhatsAppPage />} />
           <Route path="/admin/agentes" element={<AdminAgentesPage />} />
+          <Route path="/engenharia/laudo" element={<LaudoConsultaPage />} />
         </Route>
         {/* Aba separada da sala dos agentes: sem menu, em tela cheia. */}
         <Route path="/admin/agentes/tela" element={<AdminAgentesPage standalone />} />
