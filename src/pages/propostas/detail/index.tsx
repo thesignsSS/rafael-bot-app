@@ -25,6 +25,7 @@ import { ProposalEditForm } from '../components/detail/ProposalEditForm'
 import { ProposalDocumentPreviewModal } from '../components/detail/ProposalDocumentPreviewModal'
 import { ProposalEmailSection } from '../components/detail/ProposalEmailSection'
 import { ProposalCaixaRegistrationSection } from '../components/detail/ProposalCaixaRegistrationSection'
+import { ProposalItbiSection } from '../components/detail/ProposalItbiSection'
 import { ProposalGuestsSection } from '../components/detail/ProposalGuestsSection'
 import { ProposalIncomeValidationForm } from '../components/detail/ProposalIncomeValidationForm'
 import { ProposalInfoField } from '../components/detail/ProposalInfoField'
@@ -871,10 +872,13 @@ export default function ProposalDetailPage() {
           onAddComment={() => void addComment('proposal')}
         />
       ) : activeProposalSectionTab === 'cadastro_caixa' && isAdmin ? (
-        <ProposalCaixaRegistrationSection
-          proposalId={proposal.id}
-          onOpenEmailTab={() => setActiveProposalSectionTab('email')}
-        />
+        <div className="space-y-6">
+          <ProposalCaixaRegistrationSection
+            proposalId={proposal.id}
+            onOpenEmailTab={() => setActiveProposalSectionTab('email')}
+          />
+          <ProposalItbiSection proposalId={proposal.id} clientName={proposal.client.name} />
+        </div>
       ) : activeProposalSectionTab === 'email' && isAdmin ? (
         <ProposalEmailSection
           proposal={proposal}
