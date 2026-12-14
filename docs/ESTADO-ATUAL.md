@@ -544,6 +544,7 @@ Cliente em `src/pages/propostas/lib/caixaRegistrationApi.ts` (mesma base e chave
 | `POST /api/proposals/:id/caixa-registration/reviewed` `{ brokerUserId }` | marca como conferido |
 | `GET /api/proposals/:id/caixa-registration/screenshot?brokerUserId=` | PNG da última tela |
 | `GET /api/proposals/:id/caixa-registration/itbi?brokerUserId=` | `{ espelho, warnings, data }` para o requerimento de ITBI: lê o espelho da proposta (PDF do SIOPI com "espelho" no nome) e completa o comprador com o Cadastro CAIXA. O PDF é preenchido no navegador (`lib/itbi/`, modelos em `public/itbi/`) |
+| `GET/POST /api/laudo-consultations` e `/:id/comments\|attachments\|retry` | **Engenharia → Consulta de laudo** (`pages/engenharia/laudo/`, admin): matrícula + cartório vão para a fila do robô, que consulta o SIOPI e devolve valores, print e comentário |
 | `GET /api/caixa-registrations/statuses?userId=&proposalIds=` | selos do quadro (o site manda lotes de 100 ids) |
 | `GET /api/caixa-robot/status?userId=` | situação do robô |
 
