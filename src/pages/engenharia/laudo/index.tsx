@@ -6,15 +6,26 @@ import {
   addLaudoAttachment,
   addLaudoComment,
   createLaudoConsultation,
+  fetchCartorios,
   fetchLaudoAttachmentUrl,
+  fetchMunicipios,
   listLaudoConsultations,
   retryLaudoConsultation,
   type LaudoConsultation,
   type LaudoStatus,
+  type SiopiCartorio,
   type SiopiStatus,
+  UFS,
 } from './laudoApi'
 
 const POLL_MS = 10_000
+const CARTORIO_POLL_MS = 3_000
+const EMPTY_FORM = { matricula: '', uf: 'CE', municipio: '', cartorio: '', cartorioNome: '' }
+
+function cartorioLabel(item: { cartorio: string; cartorioNome: string | null; municipio: string | null; uf: string | null }) {
+  const place = item.municipio && item.uf ? ` · ${item.municipio}/${item.uf}` : ''
+  return `Cartório ${item.cartorio}${item.cartorioNome ? ` (${item.cartorioNome})` : ''}${place}`
+}
 
 const STATUS_STYLE: Record<LaudoStatus, string> = {
   queued: 'bg-surface-container-high text-on-surface-variant',
@@ -36,7 +47,7 @@ export default function LaudoConsultaPage() {
   const [siopi, setSiopi] = useState<SiopiStatus | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [form, setForm] = useState({ matricula: '', cartorio: '', referencia: '' })
+  const [form, setForm] = useState(EMPTY_FORM)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
@@ -76,8 +87,8 @@ export default function LaudoConsultaPage() {
   const submit = async () => {
     if (!userId) return
 
-    if (!form.matricula.trim() || !form.cartorio.trim()) {
-      toast.error('Informe a matrícula e o cartório.')
+    if (!form.matricula.trim() || !form.municipio || !form.cartorio) {
+      toast.error('Informe a matrícula e escolha UF, município e cartório.')
       return
     }
 
@@ -86,7 +97,7 @@ export default function LaudoConsultaPage() {
       const created = await createLaudoConsultation(userId, form)
       setItems((current) => [created, ...current])
       setSelectedId(created.id)
-      setForm({ matricula: '', cartorio: '', referencia: '' })
+      setForm((current) => ({ ...EMPTY_FORM, uf: current.uf, municipio: current.municipio }))
       toast.success('Consulta enviada para o robô.')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível enviar a consulta.')
@@ -111,7 +122,7 @@ export default function LaudoConsultaPage() {
 
       <section className="mb-8 rounded-lg border border-outline-variant/60 bg-surface-container-lowest p-5 shadow-sm sm:p-6">
         <h4 className="text-body-lg font-bold text-on-surface">Nova consulta</h4>
-        <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_1fr_2fr_auto] sm:items-end">
+        <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_6rem_1.5fr_2fr_auto] sm:items-end">
           <label className="flex flex-col gap-1">
             <span className="text-label-md font-semibold text-on-surface-variant">Matrícula</span>
             <input
@@ -122,24 +133,13 @@ export default function LaudoConsultaPage() {
               className="proposal-input"
             />
           </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-label-md font-semibold text-on-surface-variant">Cartório</span>
-            <input
-              value={form.cartorio}
-              onChange={(event) => setForm((current) => ({ ...current, cartorio: event.target.value }))}
-              placeholder="Ex.: 01930-7"
-              className="proposal-input"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-label-md font-semibold text-on-surface-variant">Referência (opcional)</span>
-            <input
-              value={form.referencia}
-              onChange={(event) => setForm((current) => ({ ...current, referencia: event.target.value }))}
-              placeholder="Cliente ou proposta, para achar depois"
-              className="proposal-input"
-            />
-          </label>
+          <CartorioPicker
+            userId={userId}
+            uf={form.uf}
+            municipio={form.municipio}
+            cartorio={form.cartorio}
+            onChange={(next) => setForm((current) => ({ ...current, ...next }))}
+          />
           <button
             type="button"
             onClick={() => void submit()}
@@ -173,7 +173,7 @@ export default function LaudoConsultaPage() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-label-md font-semibold text-on-surface">
-                    Matrícula {item.matricula} · Cartório {item.cartorio}
+                    Matrícula {item.matricula} · {cartorioLabel(item)}
                   </span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[item.status]}`}>
                     {item.statusLabel}
@@ -292,7 +292,7 @@ function LaudoDetail({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h4 className="text-body-lg font-bold text-on-surface">
-            Matrícula {item.matricula} · Cartório {item.cartorio}
+            Matrícula {item.matricula} · {cartorioLabel(item)}
           </h4>
           <p className="text-body-sm text-on-surface-variant">
             Pedida por {item.requestedByName ?? '—'} em {formatDateTime(item.createdAt)}
@@ -437,5 +437,153 @@ function LaudoDetail({
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * Cartório como no SIOPI: UF → Município → Cartório. A lista de cartórios vem
+ * da lupa do SIOPI (o robô busca; a do Ceará ele monta sozinho).
+ */
+function CartorioPicker({
+  userId,
+  uf,
+  municipio,
+  cartorio,
+  onChange,
+}: {
+  userId: string | null
+  uf: string
+  municipio: string
+  cartorio: string
+  onChange: (next: { uf?: string; municipio?: string; cartorio?: string; cartorioNome?: string }) => void
+}) {
+  const [municipios, setMunicipios] = useState<string[]>([])
+  const [cartorios, setCartorios] = useState<SiopiCartorio[]>([])
+  const [lookupState, setLookupState] = useState<'idle' | 'loading' | 'done' | 'failed'>('idle')
+  const [lookupMessage, setLookupMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    setMunicipios([])
+    fetchMunicipios(uf)
+      .then((list) => active && setMunicipios(list))
+      .catch(() => active && toast.error('Não foi possível carregar os municípios.'))
+    return () => {
+      active = false
+    }
+  }, [uf])
+
+  useEffect(() => {
+    setCartorios([])
+    setLookupMessage(null)
+
+    if (!userId || !municipio) {
+      setLookupState('idle')
+      return
+    }
+
+    let active = true
+    let timer: number | undefined
+    setLookupState('loading')
+
+    const ask = async () => {
+      try {
+        const data = await fetchCartorios(userId, uf, municipio)
+
+        if (!active) return
+
+        if (data.status === 'done') {
+          setCartorios(data.cartorios)
+          setLookupState('done')
+        } else if (data.status === 'failed') {
+          setLookupState('failed')
+          setLookupMessage(data.message ?? 'O robô não conseguiu ler os cartórios no SIOPI.')
+        } else {
+          setLookupMessage(
+            data.siopi.state === 'ready'
+              ? 'O robô está buscando os cartórios no SIOPI...'
+              : 'A lista sai quando o SIOPI estiver aberto na janela do robô.',
+          )
+          timer = window.setTimeout(() => void ask(), CARTORIO_POLL_MS)
+        }
+      } catch (error) {
+        if (!active) return
+        setLookupState('failed')
+        setLookupMessage(error instanceof Error ? error.message : 'Não foi possível carregar os cartórios.')
+      }
+    }
+
+    void ask()
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [userId, uf, municipio])
+
+  return (
+    <>
+      <label className="flex flex-col gap-1">
+        <span className="text-label-md font-semibold text-on-surface-variant">UF</span>
+        <select
+          value={uf}
+          onChange={(event) => onChange({ uf: event.target.value, municipio: '', cartorio: '', cartorioNome: '' })}
+          className="proposal-input"
+        >
+          {UFS.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-label-md font-semibold text-on-surface-variant">Município</span>
+        <select
+          value={municipio}
+          onChange={(event) => onChange({ municipio: event.target.value, cartorio: '', cartorioNome: '' })}
+          className="proposal-input"
+          disabled={municipios.length === 0}
+        >
+          <option value="">{municipios.length === 0 ? 'Carregando...' : 'Selecione'}</option>
+          {municipios.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-label-md font-semibold text-on-surface-variant">Cartório</span>
+        <select
+          value={cartorio}
+          onChange={(event) => {
+            const chosen = cartorios.find((item) => item.codigo === event.target.value)
+            onChange({ cartorio: chosen?.codigo ?? '', cartorioNome: chosen?.nome ?? '' })
+          }}
+          className="proposal-input"
+          disabled={lookupState !== 'done' || cartorios.length === 0}
+        >
+          <option value="">
+            {!municipio
+              ? 'Escolha o município'
+              : lookupState === 'loading'
+                ? 'Buscando no SIOPI...'
+                : lookupState === 'done' && cartorios.length === 0
+                  ? 'Nenhum cartório no SIOPI'
+                  : lookupState === 'failed'
+                    ? 'Não foi possível buscar'
+                    : 'Selecione'}
+          </option>
+          {cartorios.map((item) => (
+            <option key={item.codigo} value={item.codigo}>
+              {item.nome ? `${item.nome} (${item.codigo})` : item.codigo}
+            </option>
+          ))}
+        </select>
+        {lookupMessage && lookupState !== 'done' ? (
+          <span className="text-body-sm text-on-surface-variant">{lookupMessage}</span>
+        ) : null}
+      </label>
+    </>
   )
 }
