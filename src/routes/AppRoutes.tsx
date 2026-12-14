@@ -30,6 +30,8 @@ export function AppRoutes() {
         <Route element={<DashboardLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/engenharia" element={<EngenhariaRequestsPage />} />
+          {/* Admin ou usuário liberado em Administração (a página confere). */}
+          <Route path="/engenharia/laudo" element={<LaudoConsultaPage />} />
           <Route path="/engenharia/nova" element={<EngenhariaNovaPage />} />
           <Route path="/engenharia/:requestId" element={<EngenhariaRequestDetailPage />} />
           <Route path="/certidoes" element={<CertidoesPage />} />
@@ -53,7 +55,6 @@ export function AppRoutes() {
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/whatsapp" element={<AdminWhatsAppPage />} />
           <Route path="/admin/agentes" element={<AdminAgentesPage />} />
-          <Route path="/engenharia/laudo" element={<LaudoConsultaPage />} />
         </Route>
         {/* Aba separada da sala dos agentes: sem menu, em tela cheia. */}
         <Route path="/admin/agentes/tela" element={<AdminAgentesPage standalone />} />

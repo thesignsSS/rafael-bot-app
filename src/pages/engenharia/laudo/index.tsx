@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Navigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Icon } from '../../../components/ui/Icon'
 import { useAuth } from '../../../contexts/auth-context'
@@ -41,6 +42,17 @@ function formatDateTime(value: string) {
 }
 
 export default function LaudoConsultaPage() {
+  const { currentUserProfile, isAdmin } = useAuth()
+
+  // Admin ou usuário liberado em Administração ("Consulta de laudo").
+  if (currentUserProfile && !isAdmin && !currentUserProfile.canConsultLaudo) {
+    return <Navigate to="/" replace state={{ permissionDenied: true }} />
+  }
+
+  return <LaudoConsulta />
+}
+
+function LaudoConsulta() {
   const { user } = useAuth()
   const userId = user?.id ?? null
   const [items, setItems] = useState<LaudoConsultation[]>([])

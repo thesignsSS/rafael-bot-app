@@ -13,6 +13,7 @@ type ManagedProfile = {
   role: UserRole
   is_active: boolean
   can_view_preferences_insights: boolean
+  can_consult_laudo: boolean
   created_at: string
 }
 
@@ -20,6 +21,7 @@ type ProfileDraft = {
   role: UserRole
   isActive: boolean
   canViewPreferencesInsights: boolean
+  canConsultLaudo: boolean
 }
 
 const PAGE_SIZE = 10
@@ -61,7 +63,7 @@ export default function AdminPage() {
 
         const { data, error } = await supabase
           .from('profiles')
-          .select('id, full_name, role, is_active, can_view_preferences_insights, created_at')
+          .select('id, full_name, role, is_active, can_view_preferences_insights, can_consult_laudo, created_at')
           .order('created_at', { ascending: false })
 
         if (error) {
@@ -79,6 +81,7 @@ export default function AdminPage() {
           is_active: item.is_active !== false,
           can_view_preferences_insights:
             item.role === 'admin' || item.can_view_preferences_insights === true,
+          can_consult_laudo: item.role === 'admin' || item.can_consult_laudo === true,
           created_at: item.created_at,
         })) satisfies ManagedProfile[]
 
@@ -101,6 +104,7 @@ export default function AdminPage() {
                 role: profile.role,
                 isActive: profile.is_active,
                 canViewPreferencesInsights: profile.can_view_preferences_insights,
+                canConsultLaudo: profile.can_consult_laudo,
               },
             ]),
           ),
@@ -215,6 +219,7 @@ export default function AdminPage() {
         isActive: currentDrafts[profileId]?.isActive ?? true,
         canViewPreferencesInsights:
           currentDrafts[profileId]?.canViewPreferencesInsights ?? false,
+        canConsultLaudo: currentDrafts[profileId]?.canConsultLaudo ?? false,
         ...nextDraft,
       },
     }))
@@ -236,6 +241,7 @@ export default function AdminPage() {
           role: draft.role,
           is_active: draft.isActive,
           can_view_preferences_insights: draft.canViewPreferencesInsights,
+          can_consult_laudo: draft.canConsultLaudo,
         })
         .eq('id', profile.id)
 
@@ -251,6 +257,7 @@ export default function AdminPage() {
                 role: draft.role,
                 is_active: draft.isActive,
                 can_view_preferences_insights: draft.canViewPreferencesInsights,
+                can_consult_laudo: draft.canConsultLaudo,
               }
             : currentProfile,
         ),
@@ -338,12 +345,14 @@ export default function AdminPage() {
                 role: profile.role,
                 isActive: profile.is_active,
                 canViewPreferencesInsights: profile.can_view_preferences_insights,
+                canConsultLaudo: profile.can_consult_laudo,
               }
               const hasChanges =
                 draft.role !== profile.role ||
                 draft.isActive !== profile.is_active ||
                 draft.canViewPreferencesInsights !==
-                  profile.can_view_preferences_insights
+                  profile.can_view_preferences_insights ||
+                draft.canConsultLaudo !== profile.can_consult_laudo
               const isCurrentUser = currentUserProfile?.id === profile.id
               const isExpanded = expandedProfileId === profile.id
 
@@ -393,6 +402,11 @@ export default function AdminPage() {
                         {draft.canViewPreferencesInsights ? (
                           <span className="rounded-full bg-primary-container px-2.5 py-1 text-label-sm font-semibold text-on-primary-container">
                             Insights UX
+                          </span>
+                        ) : null}
+                        {draft.canConsultLaudo && draft.role !== 'admin' ? (
+                          <span className="rounded-full bg-primary-container px-2.5 py-1 text-label-sm font-semibold text-on-primary-container">
+                            Consulta de laudo
                           </span>
                         ) : null}
                         {hasChanges ? (
@@ -478,6 +492,27 @@ export default function AdminPage() {
                             </option>
                             <option value="enabled">
                               Pode visualizar preferências dos usuários
+                            </option>
+                          </select>
+                        </label>
+
+                        <label className="block sm:col-span-2">
+                          <span className="mb-2 block text-label-md font-semibold text-on-surface">
+                            Consulta de laudo (Engenharia)
+                          </span>
+                          <select
+                            value={draft.role === 'admin' || draft.canConsultLaudo ? 'enabled' : 'disabled'}
+                            disabled={draft.role === 'admin'}
+                            onChange={(event) =>
+                              updateDraft(profile.id, {
+                                canConsultLaudo: event.target.value === 'enabled',
+                              })
+                            }
+                            className="w-full rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-3 text-body-md text-on-surface outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                          >
+                            <option value="disabled">Sem acesso à consulta de laudo</option>
+                            <option value="enabled">
+                              {draft.role === 'admin' ? 'Administrador: sempre tem acesso' : 'Pode consultar laudos no SIOPI'}
                             </option>
                           </select>
                         </label>

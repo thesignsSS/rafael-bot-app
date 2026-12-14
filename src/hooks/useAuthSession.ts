@@ -32,6 +32,7 @@ function buildFallbackProfile(user: User): CurrentUserProfile {
     appearsInChat: true,
     avatarPath: null,
     canViewPreferencesInsights: isAdminRole(role),
+    canConsultLaudo: isAdminRole(role),
     updatedAt: null,
   }
 }
@@ -58,6 +59,7 @@ function readStoredProfile(userId: string): CurrentUserProfile | null {
       typeof parsedValue.isActive !== 'boolean' ||
       typeof parsedValue.appearsInChat !== 'boolean' ||
       typeof parsedValue.canViewPreferencesInsights !== 'boolean' ||
+      typeof parsedValue.canConsultLaudo !== 'boolean' ||
       !(
         parsedValue.avatarPath === null ||
         typeof parsedValue.avatarPath === 'string'

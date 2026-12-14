@@ -12,6 +12,8 @@ export type CurrentUserProfile = {
   appearsInChat: boolean
   avatarPath: string | null
   canViewPreferencesInsights: boolean
+  /** Admin ou usuário liberado para Engenharia → Consulta de laudo. */
+  canConsultLaudo: boolean
   updatedAt: string | null
 }
 
@@ -25,6 +27,7 @@ type CurrentUserProfileApiResponse =
       appearsInChat?: boolean
       avatarPath: string | null
       canViewPreferencesInsights?: boolean
+      canConsultLaudo?: boolean
       updatedAt: string | null
     }
   | {
@@ -92,6 +95,7 @@ export async function fetchCurrentUserProfile(
     avatarPath: typeof data.avatarPath === 'string' ? data.avatarPath : null,
     canViewPreferencesInsights:
       data.canViewPreferencesInsights === true || data.isAdmin === true,
+    canConsultLaudo: data.canConsultLaudo === true || data.isAdmin === true,
     updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
   }
 }
