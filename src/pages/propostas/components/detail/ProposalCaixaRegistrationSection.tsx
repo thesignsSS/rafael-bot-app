@@ -216,7 +216,9 @@ export function ProposalCaixaRegistrationSection({
   }
 
   const canEdit = Boolean(status && CAIXA_EDITABLE_STATUSES.includes(status))
-  const canReextract = !registration || canEdit || status === 'extracting'
+  // Também depois de cadastrado: a leitura nova para em "Conferir" e só vai ao robô se o admin pedir.
+  const canReextract =
+    !registration || canEdit || status === 'extracting' || status === 'completed' || status === 'already_registered'
   const canRetry = Boolean(status && RETRYABLE_STATUSES.includes(status))
 
   const retry = () => {
