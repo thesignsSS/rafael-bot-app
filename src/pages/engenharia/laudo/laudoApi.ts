@@ -41,6 +41,9 @@ export type LaudoConsultation = {
   id: string
   matricula: string
   cartorio: string
+  uf: string | null
+  municipio: string | null
+  cartorioNome: string | null
   referencia: string | null
   status: LaudoStatus
   statusLabel: string
@@ -98,7 +101,7 @@ export async function listLaudoConsultations(userId: string) {
 
 export async function createLaudoConsultation(
   userId: string,
-  input: { matricula: string; cartorio: string; referencia: string },
+  input: { matricula: string; cartorio: string; uf: string; municipio: string; cartorioNome: string },
 ) {
   const data = await parse<{ item: LaudoConsultation }>(
     await fetch(apiUrl('/laudo-consultations'), {
@@ -155,4 +158,46 @@ export async function fetchLaudoAttachmentUrl(userId: string, id: string, attach
   }
 
   return URL.createObjectURL(await response.blob())
+}
+
+export type SiopiCartorio = { codigo: string; nome: string }
+
+export type CartorioLookup = {
+  status: 'pending' | 'running' | 'done' | 'failed'
+  cartorios: SiopiCartorio[]
+  message: string | null
+  siopi: SiopiStatus
+}
+
+/** Cartórios do município, da busca de cartório (lupa) do SIOPI. */
+export async function fetchCartorios(userId: string, uf: string, municipio: string) {
+  const url = new URL(apiUrl('/laudo-consultations/cartorios'))
+  url.searchParams.set('userId', userId)
+  url.searchParams.set('uf', uf)
+  url.searchParams.set('municipio', municipio)
+  return parse<CartorioLookup>(await fetch(url, { headers: headers() }))
+}
+
+export const UFS = [
+  'AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA',
+  'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO',
+]
+
+/** Municípios da UF (IBGE), em maiúsculas e sem acento, como o SIOPI pesquisa. */
+export async function fetchMunicipios(uf: string): Promise<string[]> {
+  const response = await fetch(`https://servicodados.ibge.gov.br/api/v1/localidades/estados/${uf}/municipios`)
+
+  if (!response.ok) {
+    throw new Error('Não foi possível carregar os municípios.')
+  }
+
+  const data = (await response.json()) as Array<{ nome: string }>
+  return data
+    .map((item) =>
+      item.nome
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase(),
+    )
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
 }
