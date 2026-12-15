@@ -64,6 +64,7 @@ export async function sendAssistantMessage(input: {
   routePath: string
   routeLabel: string
   userName?: string
+  userId?: string
   proposalContext?: AssistantProposalContext | null
 }) {
   if (!assistantApiUrl) {
@@ -86,6 +87,7 @@ export async function sendAssistantMessage(input: {
       routePath: input.routePath,
       routeLabel: input.routeLabel,
       userName: input.userName,
+      userId: input.userId,
       proposalContext: input.proposalContext ?? null,
       history: input.history.slice(-6).map(({ role, content }) => ({
         role,

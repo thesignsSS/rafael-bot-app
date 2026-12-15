@@ -84,7 +84,7 @@ function renderInlineFormatting(content: string) {
 
 export function AssistantWidget() {
   const { pathname } = useLocation()
-  const { currentUserProfile } = useAuth()
+  const { currentUserProfile, user } = useAuth()
   const { preferences } = usePreferences()
   const [isOpen, setIsOpen] = useState(false)
   const [inputValue, setInputValue] = useState('')
@@ -195,6 +195,7 @@ export function AssistantWidget() {
         routeLabel,
         history: messages,
         userName: currentUserProfile?.fullName,
+        userId: user?.id,
         proposalContext,
       })
 
