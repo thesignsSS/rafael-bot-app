@@ -140,6 +140,16 @@ export function SidebarContent({
           />
         ) : null}
         {isAdmin ? (
+          <SidebarNavGroup
+            icon="campaign"
+            label="Marketing"
+            basePath="/marketing"
+            items={[{ label: 'Imóveis', to: '/marketing/imoveis' }]}
+            onNavigate={onNavigate}
+            isCollapsed={isCollapsed}
+          />
+        ) : null}
+        {isAdmin ? (
           <>
             <SidebarNavItem
               icon="manage_accounts"
