@@ -167,6 +167,13 @@ export function SidebarContent({
               isCollapsed={isCollapsed}
             />
             <SidebarNavItem
+              icon="menu_book"
+              label="Normativos"
+              to="/admin/normativos"
+              onNavigate={onNavigate}
+              isCollapsed={isCollapsed}
+            />
+            <SidebarNavItem
               icon="smart_toy"
               label="Sala dos agentes"
               to="/admin/agentes"
