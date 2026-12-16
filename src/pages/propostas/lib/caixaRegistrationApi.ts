@@ -476,3 +476,32 @@ export async function fetchItbiSource(proposalId: string, userId: string) {
   url.searchParams.set('brokerUserId', userId)
   return parse<ItbiSource>(await fetch(url, { headers: headers() }))
 }
+
+/** Tipo de cada documento da proposta, como o backend classificou. */
+export type IncomeDocumentKind =
+  | 'ficha_cadastro'
+  | 'simulacao'
+  | 'identidade'
+  | 'contracheque'
+  | 'imposto_renda'
+  | 'darf'
+  | 'beneficio_inss'
+  | 'extrato_bancario'
+  | 'pj'
+  | 'conselho_classe'
+  | 'comprovante_residencia'
+  | 'certidao'
+  | 'outro'
+
+export type IncomeValidationSuggestion = {
+  /** Pelo cadastro lido dos documentos; null quando não deu para saber. */
+  incomeType: 'Renda formal' | 'Renda informal' | 'Renda mista' | null
+  documents: Array<{ documentId: string; name: string; kind: IncomeDocumentKind }>
+}
+
+/** Validação de renda: tipo de renda e onde vai cada documento da proposta (admin ou corretor). */
+export async function fetchIncomeValidationSuggestion(proposalId: string, userId: string) {
+  const url = new URL(apiUrl(`/proposals/${proposalId}/caixa-registration/income-validation`))
+  url.searchParams.set('brokerUserId', userId)
+  return parse<IncomeValidationSuggestion>(await fetch(url, { headers: headers() }))
+}

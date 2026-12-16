@@ -19,6 +19,10 @@ import {
   viewProposalDocument,
 } from '../../lib/proposalsApi'
 import type { ProposalDetail, ProposalDocumentKind } from '../../types/proposal-detail'
+import {
+  fetchIncomeValidationSuggestion,
+  type IncomeDocumentKind,
+} from '../../lib/caixaRegistrationApi'
 import { DASHBOARD_HEADER_FEEDBACK_EVENT } from '../../../../lib/dashboard-header-feedback'
 import { ProposalDocumentPreviewModal } from './ProposalDocumentPreviewModal'
 
@@ -179,6 +183,39 @@ type SavedIncomeValidationData = {
   incomeType?: (typeof INCOME_TYPE_OPTIONS)[number]
   documentsByField?: DocumentFieldFiles
   finalized?: boolean
+  /** O sistema já preencheu sozinho (tipo de renda e documentos) uma vez. */
+  autoFilled?: boolean
+}
+
+/**
+ * Espaço da validação de renda para cada tipo de documento da proposta.
+ * Null: o documento não entra sozinho (comprovante de endereço, certidão...).
+ */
+function incomeValidationFieldFor(
+  kind: IncomeDocumentKind,
+  incomeType: (typeof INCOME_TYPE_OPTIONS)[number],
+): string | null {
+  switch (kind) {
+    case 'ficha_cadastro':
+      return 'registration_form'
+    case 'simulacao':
+      return 'simulation_document'
+    case 'identidade':
+      return 'identity_document'
+    case 'contracheque':
+    case 'imposto_renda':
+    case 'darf':
+    case 'beneficio_inss':
+      return incomeType === 'Renda informal' ? 'informal_income_document' : 'formal_income_document'
+    case 'extrato_bancario':
+      return incomeType === 'Renda formal' ? 'formal_income_proof_document' : 'informal_income_document'
+    case 'pj':
+      return incomeType === 'Renda formal' ? 'formal_income_proof_document' : 'pj_income_document'
+    case 'conselho_classe':
+      return incomeType === 'Renda formal' ? null : 'professional_registry_document'
+    default:
+      return null
+  }
 }
 
 function isSavedIncomeValidationData(
@@ -411,6 +448,10 @@ export function ProposalIncomeValidationForm({
   const [isSubmittingProposalDocumentsPicker, setIsSubmittingProposalDocumentsPicker] =
     useState(false)
   const [isFinalizeModalOpen, setIsFinalizeModalOpen] = useState(false)
+  const [autoFilled, setAutoFilled] = useState(savedIncomeValidationData?.autoFilled === true)
+  const [isAutoFilling, setIsAutoFilling] = useState(false)
+  const [autoFillNote, setAutoFillNote] = useState<string | null>(null)
+  const autoFillStartedRef = useRef(false)
   const [isIncomeTypeChangeModalOpen, setIsIncomeTypeChangeModalOpen] = useState(false)
   const [pendingIncomeType, setPendingIncomeType] = useState<
     (typeof INCOME_TYPE_OPTIONS)[number] | null
@@ -762,6 +803,74 @@ export function ProposalIncomeValidationForm({
     )
   }
 
+  /**
+   * Copia documentos da proposta para a validação de renda (cada um com o
+   * espaço de destino) e devolve o que entra em cada espaço.
+   */
+  const copyProposalDocuments = async (
+    userId: string,
+    targets: Array<{ fieldId: string; document: (typeof availableProposalDocuments)[number] }>,
+  ) => {
+    const copiedFiles = await Promise.all(
+      targets.map(async ({ document }) => {
+        const result = await downloadProposalDocument(proposal.id, document.id, userId)
+
+        return new File(
+          [result.blob],
+          resolveReusableDocumentFileName(document),
+          {
+            type: result.blob.type || document.contentType || 'application/octet-stream',
+            lastModified: Date.now(),
+          },
+        )
+      }),
+    )
+    const documents = await filesToSubmissionDocuments(copiedFiles)
+
+    await uploadProposalDocuments(
+      proposal.id,
+      userId,
+      documents,
+      'income_validation',
+    )
+
+    const updatedProposal = await fetchProposalDetail(proposal.id, userId)
+    const usedIds = getStoredDocumentIds(documentFiles)
+
+    return targets.map(({ fieldId, document }, index) => {
+      const copiedFile = copiedFiles[index]
+      const matchedDocument = updatedProposal.incomeValidationDocuments.find(
+        (incomeValidationDocument) => {
+          if (usedIds.has(incomeValidationDocument.id)) {
+            return false
+          }
+
+          return incomeValidationDocument.originalFilename === copiedFile.name
+        },
+      )
+
+      if (matchedDocument) {
+        usedIds.add(matchedDocument.id)
+      }
+
+      return {
+        fieldId,
+        entry: {
+          id: matchedDocument?.id,
+          name:
+            matchedDocument?.displayName ||
+            matchedDocument?.originalFilename ||
+            document.displayName ||
+            document.originalFilename ||
+            document.filename,
+          sizeBytes: matchedDocument?.sizeBytes ?? document.sizeBytes,
+          source: 'proposal_copy' as const,
+          sourceProposalDocumentId: document.id,
+        },
+      }
+    })
+  }
+
   const attachSelectedProposalDocuments = async () => {
     if (!proposalDocumentsPickerFieldId || selectedProposalDocumentIds.length === 0) {
       setProposalDocumentsPickerFieldId(null)
@@ -804,61 +913,12 @@ export function ProposalIncomeValidationForm({
       )
       beginSaveRequest()
 
-      const copiedFiles = await Promise.all(
-        documentsToCopy.map(async (document) => {
-          const result = await downloadProposalDocument(proposal.id, document.id, user.id)
-
-          return new File(
-            [result.blob],
-            resolveReusableDocumentFileName(document),
-            {
-              type: result.blob.type || document.contentType || 'application/octet-stream',
-              lastModified: Date.now(),
-            },
-          )
-        }),
-      )
-      const documents = await filesToSubmissionDocuments(copiedFiles)
-
-      await uploadProposalDocuments(
-        proposal.id,
-        user.id,
-        documents,
-        'income_validation',
-      )
-
-      const updatedProposal = await fetchProposalDetail(proposal.id, user.id)
-      const usedIds = getStoredDocumentIds(documentFiles)
-
-      const copiedEntries = documentsToCopy.map((document, index) => {
-        const copiedFile = copiedFiles[index]
-        const matchedDocument = updatedProposal.incomeValidationDocuments.find(
-          (incomeValidationDocument) => {
-            if (usedIds.has(incomeValidationDocument.id)) {
-              return false
-            }
-
-            return incomeValidationDocument.originalFilename === copiedFile.name
-          },
+      const copiedEntries = (
+        await copyProposalDocuments(
+          user.id,
+          documentsToCopy.map((document) => ({ fieldId: targetFieldId, document })),
         )
-
-        if (matchedDocument) {
-          usedIds.add(matchedDocument.id)
-        }
-
-        return {
-          id: matchedDocument?.id,
-          name:
-            matchedDocument?.displayName ||
-            matchedDocument?.originalFilename ||
-            document.displayName ||
-            document.originalFilename ||
-            document.filename,
-          sizeBytes: matchedDocument?.sizeBytes ?? document.sizeBytes,
-          source: 'proposal_copy' as const,
-          sourceProposalDocumentId: document.id,
-        }
-      })
+      ).map(({ entry }) => entry)
 
       markAutosaveScheduled()
       setDocumentFiles((currentFiles) => ({
@@ -950,6 +1010,7 @@ export function ProposalIncomeValidationForm({
       incomeType,
       documentsByField: documentFiles,
       finalized: isFinalized,
+      autoFilled,
     })
 
   const buildNextIncomeValidationFormData = (
@@ -1049,6 +1110,92 @@ export function ProposalIncomeValidationForm({
 
   persistIncomeValidationDataRef.current = persistIncomeValidationData
 
+  /**
+   * Ao abrir a validação pela primeira vez: tipo de renda pelo cadastro lido
+   * e cada documento da proposta no espaço certo (só espaços vazios). Roda uma
+   * vez; depois o usuário confere e ajusta à vontade.
+   */
+  useEffect(() => {
+    if (autoFilled || autoFillStartedRef.current || isFinalized || isFormLocked || !user?.id) {
+      return
+    }
+
+    autoFillStartedRef.current = true
+    const userId = user.id
+
+    void (async () => {
+      let suggestion
+      try {
+        suggestion = await fetchIncomeValidationSuggestion(proposal.id, userId)
+      } catch {
+        // Sem a sugestão (servidor fora, cadastro desligado): tenta de novo na próxima vez.
+        autoFillStartedRef.current = false
+        return
+      }
+
+      const typeWasSaved = Boolean(savedIncomeValidationData?.incomeType)
+      const nextIncomeType = typeWasSaved ? incomeType : suggestion.incomeType ?? incomeType
+      const kindById = new Map(suggestion.documents.map((document) => [document.documentId, document.kind]))
+      const alreadyUsed = (documentId: string) =>
+        Object.values(documentFiles).some((files) =>
+          files.some((file) => matchesProposalDocumentReference(file, documentId)),
+        )
+      const targets = availableProposalDocuments.flatMap((document) => {
+        const kind = kindById.get(document.id)
+        const fieldId = kind ? incomeValidationFieldFor(kind, nextIncomeType) : null
+
+        if (!fieldId || (documentFiles[fieldId] ?? []).length > 0 || alreadyUsed(document.id)) {
+          return []
+        }
+
+        return [{ fieldId, document }]
+      })
+
+      const notes: string[] = []
+      if (!typeWasSaved && suggestion.incomeType) {
+        setIncomeType(suggestion.incomeType)
+        notes.push(`Tipo de renda identificado pelo cadastro: ${suggestion.incomeType}.`)
+      }
+
+      if (targets.length > 0) {
+        try {
+          setIsAutoFilling(true)
+          setUploadingFieldIds([...new Set(targets.map((target) => target.fieldId))])
+          beginSaveRequest()
+          const copied = await copyProposalDocuments(userId, targets)
+          markAutosaveScheduled()
+          setDocumentFiles((currentFiles) => {
+            const nextFiles = { ...currentFiles }
+            for (const { fieldId, entry } of copied) {
+              nextFiles[fieldId] = [...(nextFiles[fieldId] ?? []), entry]
+            }
+            return nextFiles
+          })
+          notes.push(
+            copied.length === 1
+              ? '1 documento da proposta foi colocado no espaço certo.'
+              : `${copied.length} documentos da proposta foram colocados nos espaços certos.`,
+          )
+        } catch {
+          toast.error('Não consegui colocar os documentos da proposta sozinho. Use "Usar documentos da proposta".')
+        } finally {
+          setIsAutoFilling(false)
+          setUploadingFieldIds([])
+          finishSaveRequest()
+        }
+      }
+
+      if (!suggestion.documents.some((document) => document.kind === 'ficha_cadastro')) {
+        notes.push('A ficha cadastro do CAIXA Aqui não está na proposta: anexe no espaço "Ficha cadastro".')
+      }
+
+      setAutoFilled(true)
+      setAutoFillNote(notes.length > 0 ? `${notes.join(' ')} Confira antes de enviar.` : null)
+    })()
+    // Roda só ao abrir: as demais dependências mudam com o próprio preenchimento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoFilled, isFinalized, isFormLocked, proposal.id, user?.id])
+
   useEffect(() => {
     baseFormDataRef.current = proposal.formData ?? {}
   }, [proposal.formData])
@@ -1135,6 +1282,7 @@ export function ProposalIncomeValidationForm({
     }
   }, [
     activityDescription,
+    autoFilled,
     builderInstallmentValue,
     documentFiles,
     downPaymentValue,
@@ -1692,6 +1840,26 @@ export function ProposalIncomeValidationForm({
         <p className="mt-2 text-body-sm text-on-surface-variant">
           Anexe a documentação necessária para a etapa de validação de renda.
         </p>
+
+        {isAutoFilling ? (
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 text-body-sm text-on-surface">
+            <Icon name="progress_activity" size={18} className="animate-spin text-primary" />
+            Colocando os documentos da proposta nos espaços certos...
+          </div>
+        ) : autoFillNote ? (
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 text-body-sm text-on-surface">
+            <Icon name="auto_awesome" size={18} className="mt-0.5 text-primary" />
+            <span className="flex-1">{autoFillNote}</span>
+            <button
+              type="button"
+              onClick={() => setAutoFillNote(null)}
+              className="text-on-surface-variant hover:text-on-surface"
+              aria-label="Fechar aviso"
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+        ) : null}
 
         <div className="mt-4 rounded-xl border border-outline-variant bg-surface-container p-4">
           <p className="text-label-md font-semibold text-on-surface">
