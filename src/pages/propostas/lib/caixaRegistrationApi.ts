@@ -50,6 +50,29 @@ export type CaixaRegistration = {
   people?: CaixaRegistrationPerson[]
   /** Pessoa que o robô cadastra agora: 0 = proponente principal, 1 = people[0]... */
   currentPerson?: number
+  /** Última consulta (só leitura) do CPF no CAIXA Aqui. */
+  caixaConsult?: CaixaConsult | null
+}
+
+/** O que o robô leu no CAIXA Aqui sem alterar nada. */
+export type CaixaConsultSnapshot = {
+  prefilled: boolean
+  fields: Array<{ label: string; value: string }>
+  formalIncomes: string
+  informalIncomes: string
+  partsRead: number
+  stoppedReason: string | null
+}
+
+export type CaixaConsult = {
+  status: 'queued' | 'running' | 'done'
+  requestedAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  result: 'completed' | 'not_registered' | 'blocked' | 'needs_review' | null
+  message: string | null
+  snapshot: CaixaConsultSnapshot | null
+  hasScreenshot?: boolean
 }
 
 export type CaixaRobotStatus =
@@ -198,10 +221,25 @@ export async function markCaixaRegistrationReviewed(proposalId: string, userId: 
   return data.registration
 }
 
-/** Print da última tela do robô (PNG) como URL de objeto; revogar ao fechar. */
-export async function fetchCaixaRegistrationScreenshot(proposalId: string, userId: string) {
+/** Pede ao robô para ler o que o CAIXA Aqui já tem do CPF (não altera nada lá). */
+export async function requestCaixaConsult(proposalId: string, userId: string) {
+  const data = await parse<{ registration: CaixaRegistration }>(
+    await fetch(apiUrl(`/proposals/${proposalId}/caixa-registration/consult`), {
+      method: 'POST',
+      headers: headers(true),
+      body: JSON.stringify({ brokerUserId: userId }),
+    }),
+  )
+  return data.registration
+}
+
+/** Print da última tela do robô (PNG) como URL de objeto; revogar ao fechar. `consult`: print da consulta. */
+export async function fetchCaixaRegistrationScreenshot(proposalId: string, userId: string, consult = false) {
   const url = new URL(apiUrl(`/proposals/${proposalId}/caixa-registration/screenshot`))
   url.searchParams.set('brokerUserId', userId)
+  if (consult) {
+    url.searchParams.set('consulta', '1')
+  }
   const response = await fetch(url, { headers: headers() })
 
   if (!response.ok) {

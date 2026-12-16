@@ -15,12 +15,14 @@ import {
   markCaixaRegistrationReviewed,
   reextractCaixaRegistration,
   removeCaixaRegistrationPerson,
+  requestCaixaConsult,
   retryCaixaRegistration,
   saveCaixaRegistrationData,
   type CaixaRegistration,
   type CaixaRobotStatus,
 } from '../../lib/caixaRegistrationApi'
 import { CaixaRobotStatusPill, CaixaStatusBadge } from '../CaixaRegistrationBadges'
+import { CaixaConsultPanel } from './CaixaConsultPanel'
 
 /** Resultados em que dá para pedir ao robô outra tentativa com os dados salvos. */
 const RETRYABLE_STATUSES: CaixaRegistration['status'][] = [
@@ -151,7 +153,9 @@ export function ProposalCaixaRegistrationSection({
   }, [load])
 
   const status = registration?.status
-  const isActive = status === 'extracting' || status === 'queued' || status === 'running'
+  const consultPending =
+    registration?.caixaConsult?.status === 'queued' || registration?.caixaConsult?.status === 'running'
+  const isActive = status === 'extracting' || status === 'queued' || status === 'running' || consultPending
 
   // Atualiza sozinho; enquanto o admin edita, não sobrescreve o rascunho.
   useEffect(() => {
@@ -204,14 +208,14 @@ export function ProposalCaixaRegistrationSection({
     }
   }
 
-  const openScreenshot = async () => {
+  const openScreenshot = async (consult = false) => {
     if (!userId) {
       return
     }
 
     try {
       setBusyAction('print')
-      setScreenshotUrl(await fetchCaixaRegistrationScreenshot(proposalId, userId))
+      setScreenshotUrl(await fetchCaixaRegistrationScreenshot(proposalId, userId, consult))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível abrir o print.')
     } finally {
@@ -461,6 +465,20 @@ export function ProposalCaixaRegistrationSection({
                   </button>
                 ) : null}
               </div>
+
+              <CaixaConsultPanel
+                consult={registration.caixaConsult}
+                busy={busyAction !== null}
+                disabled={!userId || status === 'running' || status === 'extracting'}
+                onRequest={() =>
+                  void runAction(
+                    'consult',
+                    () => requestCaixaConsult(proposalId, userId!),
+                    'Pedido enviado: o robô consulta o CPF no CAIXA Aqui quando estiver livre (não altera nada lá).',
+                  )
+                }
+                onOpenScreenshot={() => void openScreenshot(true)}
+              />
 
               <div className="mt-8 border-t border-outline-variant pt-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
