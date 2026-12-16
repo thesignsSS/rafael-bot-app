@@ -96,7 +96,8 @@ async function parse<T>(response: Response): Promise<T> {
 export async function listLaudoConsultations(userId: string) {
   const url = new URL(apiUrl('/laudo-consultations'))
   url.searchParams.set('userId', userId)
-  return parse<{ items: LaudoConsultation[]; siopi: SiopiStatus }>(await fetch(url, { headers: headers() }))
+  // Corretor recebe só as consultas dele; admin recebe todas (isAdmin: mostra o filtro).
+  return parse<{ items: LaudoConsultation[]; siopi: SiopiStatus; isAdmin?: boolean }>(await fetch(url, { headers: headers() }))
 }
 
 export async function createLaudoConsultation(
