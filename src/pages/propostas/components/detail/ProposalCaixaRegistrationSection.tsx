@@ -7,6 +7,8 @@ import {
   CAIXA_EDITABLE_STATUSES,
   CAIXA_FIELD_GROUPS,
   CAIXA_FIELD_HINTS,
+  caixaOptionsFor,
+  type CaixaFieldOptions,
   fetchCaixaRegistration,
   fetchCaixaRegistrationScreenshot,
   fetchCaixaRobotStatus,
@@ -83,6 +85,7 @@ export function ProposalCaixaRegistrationSection({
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})
+  const [fieldOptions, setFieldOptions] = useState<CaixaFieldOptions | null>(null)
   const [isDirty, setIsDirty] = useState(false)
   const [activePerson, setActivePerson] = useState(0)
   const [busyAction, setBusyAction] = useState<string | null>(null)
@@ -125,6 +128,7 @@ export function ProposalCaixaRegistrationSection({
           fetchCaixaRobotStatus(userId).catch(() => null),
         ])
         setEnabled(data.enabled)
+        setFieldOptions(data.options ?? null)
         setRobot(robotStatus)
         setLoadError(null)
 
@@ -527,9 +531,21 @@ export function ProposalCaixaRegistrationSection({
                       </legend>
                       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {group.fields.map((field) => {
+                          const choices = caixaOptionsFor(fieldOptions, field, draft)
+                          const value = (draft[field] ?? '').trim()
+                          // Fora da lista da Caixa: o robô escolheria outra opção no CAIXA Aqui.
+                          const offList =
+                            choices.length > 0 &&
+                            value !== '' &&
+                            // Ocupação FORMAL: a lista da Caixa também tem DO LAR, ESTUDANTE...; só sugere.
+                            (field !== 'Ocupação' || (draft['Tipo de Ocupação'] ?? '').trim().toUpperCase() === 'INFORMAL') &&
+                            !choices.some((option) => option === value.toUpperCase())
+                          const listId = choices.length > 0 ? `caixa-opcoes-${field.replace(/[^A-Za-z0-9]+/g, '-')}` : undefined
                           const isMissing =
                             missing.has(field) ||
-                            (field === 'Estado Civil' && missing.has('Estado Civil (regime de bens)'))
+                            offList ||
+                            (field === 'Estado Civil' && missing.has('Estado Civil (regime de bens)')) ||
+                            (field === 'Alertas do Cadastro' && [...missing].some((item) => item.startsWith('Conferir:')))
 
                           return (
                             <label key={field} className="flex flex-col gap-1">
@@ -538,6 +554,7 @@ export function ProposalCaixaRegistrationSection({
                                 {isMissing ? <span className="ml-1 text-amber-600">• falta</span> : null}
                               </span>
                               <input
+                                list={listId}
                                 value={draft[field] ?? ''}
                                 onChange={(event) => {
                                   setDraft((current) => ({ ...current, [field]: event.target.value }))
@@ -547,6 +564,18 @@ export function ProposalCaixaRegistrationSection({
                                   isMissing ? 'border-amber-500/60 bg-amber-500/5' : 'border-outline-variant'
                                 }`}
                               />
+                              {listId ? (
+                                <datalist id={listId}>
+                                  {choices.map((option) => (
+                                    <option key={option} value={option} />
+                                  ))}
+                                </datalist>
+                              ) : null}
+                              {offList ? (
+                                <span className="text-[11px] font-medium text-amber-700">
+                                  Fora da lista da Caixa: escolha uma das opções sugeridas
+                                </span>
+                              ) : null}
                               {CAIXA_FIELD_HINTS[field] && canEdit ? (
                                 <span className="text-[11px] text-on-surface-variant">{CAIXA_FIELD_HINTS[field]}</span>
                               ) : null}

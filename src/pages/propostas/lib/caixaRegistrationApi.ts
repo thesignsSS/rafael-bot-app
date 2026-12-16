@@ -105,10 +105,30 @@ async function parse<T>(response: Response): Promise<T> {
   return data
 }
 
+/** Listas do CAIXA Aqui que o backend manda (só admin), para sugerir nos campos. */
+export type CaixaFieldOptions = {
+  fields: Record<string, string[]>
+  /** "Ocupação" segue o Tipo de Ocupação. */
+  occupationByType: Record<string, string[]>
+}
+
+/** Opções da Caixa para um campo (vazio: campo livre). */
+export function caixaOptionsFor(
+  options: CaixaFieldOptions | null | undefined,
+  field: string,
+  draft: Record<string, string>,
+): string[] {
+  if (!options) return []
+  if (field === 'Ocupação') {
+    return options.occupationByType[(draft['Tipo de Ocupação'] ?? '').trim().toUpperCase()] ?? []
+  }
+  return options.fields[field] ?? []
+}
+
 export async function fetchCaixaRegistration(proposalId: string, userId: string) {
   const url = new URL(apiUrl(`/proposals/${proposalId}/caixa-registration`))
   url.searchParams.set('brokerUserId', userId)
-  const data = await parse<{ enabled: boolean; registration: CaixaRegistration | null }>(
+  const data = await parse<{ enabled: boolean; registration: CaixaRegistration | null; options?: CaixaFieldOptions | null }>(
     await fetch(url, { headers: headers() }),
   )
   return data
@@ -227,6 +247,10 @@ export async function fetchCaixaRegistrationStatuses(userId: string, proposalIds
  */
 export const CAIXA_FIELD_GROUPS: Array<{ title: string; fields: string[] }> = [
   {
+    title: 'Conferência da Effectus',
+    fields: ['Alertas do Cadastro'],
+  },
+  {
     title: 'Dados cadastrais',
     fields: [
       'CPF do Cliente',
@@ -340,6 +364,9 @@ export const CAIXA_FIELD_HINTS: Record<string, string> = {
   'Atividade da Renda Informal': 'Da lista informal da Caixa, a mais parecida com a função do cliente',
   'Data de Início da Renda Informal': 'Desde quando o cliente trabalha nisso, como ele declarou (DD/MM/AAAA). Não invente',
   'Renda Informal Líquida Mensal': 'Renda mensal que o cliente declarou (um valor só). Não invente',
+  'Alertas do Cadastro':
+    'O que a Effectus achou para conferir antes do CAIXA Aqui (ex.: CEP que não existe nos Correios). Confira, corrija e apague o alerta para mandar ao robô',
+  'Ocupação': 'Da lista da Caixa do Tipo de Ocupação (FORMAL: cargos; INFORMAL: atividades)',
   'Alertas da Renda':
     'O que impede usar a renda pela regra da Caixa. Confira, corrija e apague o alerta para mandar ao robô',
 }
