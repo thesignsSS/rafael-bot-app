@@ -37,6 +37,16 @@ const PRODUCT_OPTIONS = [
   'Outro',
 ] as const
 
+/** Produtos já marcados numa validação nova (o usuário pode mudar). */
+const DEFAULT_PRODUCTS: Array<(typeof PRODUCT_OPTIONS)[number]> = [
+  'Conta',
+  'Cartão',
+  'Seguridade',
+  'Cadastramento de chave Pix',
+]
+/** Detalhes da seguridade numa validação nova. */
+const DEFAULT_SEGURIDADE_DETAILS = 'RD 720,00'
+
 const INCOME_TYPE_OPTIONS = [
   'Renda formal',
   'Renda informal',
@@ -243,7 +253,7 @@ function resolveIncomeValidationProducts(
     }
   }
 
-  return ['Conta'] as Array<(typeof PRODUCT_OPTIONS)[number]>
+  return [...DEFAULT_PRODUCTS]
 }
 
 function formatEmailProducts(products: Array<(typeof PRODUCT_OPTIONS)[number]>) {
@@ -398,7 +408,7 @@ export function ProposalIncomeValidationForm({
     resolveIncomeValidationProducts(savedIncomeValidationData),
   )
   const [seguridadeDetails, setSeguridadeDetails] = useState(
-    savedIncomeValidationData?.seguridadeDetails ?? '',
+    savedIncomeValidationData?.seguridadeDetails ?? DEFAULT_SEGURIDADE_DETAILS,
   )
   const [propertyValidationType, setPropertyValidationType] = useState<
     'Individual' | 'Na Planta'
@@ -1245,7 +1255,7 @@ export function ProposalIncomeValidationForm({
 
     isHydratingFromProposalRef.current = true
     setProducts(resolveIncomeValidationProducts(savedIncomeValidationData))
-    setSeguridadeDetails(savedIncomeValidationData?.seguridadeDetails ?? '')
+    setSeguridadeDetails(savedIncomeValidationData?.seguridadeDetails ?? DEFAULT_SEGURIDADE_DETAILS)
     setPropertyValidationType(
       savedIncomeValidationData?.propertyValidationType ?? 'Individual',
     )
