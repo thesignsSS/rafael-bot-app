@@ -57,6 +57,9 @@ function LaudoConsulta() {
   const userId = user?.id ?? null
   const [items, setItems] = useState<LaudoConsultation[]>([])
   const [siopi, setSiopi] = useState<SiopiStatus | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
+  /** Filtro do admin: nome de quem pediu ('' = todos). */
+  const [requester, setRequester] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [form, setForm] = useState(EMPTY_FORM)
@@ -73,6 +76,7 @@ function LaudoConsulta() {
       const data = await listLaudoConsultations(userId)
       setItems(data.items)
       setSiopi(data.siopi)
+      setIsAdmin(Boolean(data.isAdmin))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível carregar as consultas.')
     } finally {
@@ -119,6 +123,15 @@ function LaudoConsulta() {
   }
 
   const selected = useMemo(() => items.find((item) => item.id === selectedId) ?? null, [items, selectedId])
+  const requesters = useMemo(
+    () =>
+      [...new Set(items.map((item) => item.requestedByName ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [items],
+  )
+  const visibleItems = useMemo(
+    () => (requester ? items.filter((item) => item.requestedByName === requester) : items),
+    [items, requester],
+  )
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -166,13 +179,32 @@ function LaudoConsulta() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <section className="flex flex-col gap-2">
-          <h4 className="text-body-lg font-bold text-on-surface">Consultas</h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-body-lg font-bold text-on-surface">{isAdmin ? 'Consultas' : 'Minhas consultas'}</h4>
+            {isAdmin && requesters.length > 1 ? (
+              <label className="flex items-center gap-2 text-body-sm text-on-surface-variant">
+                Pedida por
+                <select
+                  value={requester}
+                  onChange={(event) => setRequester(event.target.value)}
+                  className="h-9 rounded-lg border border-outline-variant bg-surface-container-lowest px-2 text-body-sm text-on-surface"
+                >
+                  <option value="">Todos</option>
+                  {requesters.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
           {isLoading ? (
             <p className="text-body-md text-on-surface-variant">Carregando...</p>
-          ) : items.length === 0 ? (
+          ) : visibleItems.length === 0 ? (
             <p className="text-body-md text-on-surface-variant">Nenhuma consulta ainda.</p>
           ) : (
-            items.map((item) => (
+            visibleItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -193,6 +225,11 @@ function LaudoConsulta() {
                 </div>
                 {item.referencia ? (
                   <span className="text-body-sm text-on-surface-variant">{item.referencia}</span>
+                ) : null}
+                {isAdmin ? (
+                  <span className="text-body-sm text-on-surface-variant">
+                    Pedida por {item.requestedByName ?? '—'}
+                  </span>
                 ) : null}
                 <span className="text-body-sm text-on-surface-variant">
                   {item.result?.valorAtribuido
