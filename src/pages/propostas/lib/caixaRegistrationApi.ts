@@ -517,3 +517,20 @@ export async function fetchIncomeValidationSuggestion(proposalId: string, userId
   url.searchParams.set('brokerUserId', userId)
   return parse<IncomeValidationSuggestion>(await fetch(url, { headers: headers() }))
 }
+
+/**
+ * Abriu a validação de renda: pede ao servidor para completar o que estiver
+ * vazio. filling = true: o servidor está preenchendo (a tela trava até acabar).
+ */
+export async function requestIncomeValidationPrefill(proposalId: string, userId: string) {
+  const url = new URL(apiUrl(`/proposals/${proposalId}/caixa-registration/income-validation`))
+  url.searchParams.set('brokerUserId', userId)
+  return parse<{ filling: boolean }>(await fetch(url, { method: 'POST', headers: headers() }))
+}
+
+/** Marca do servidor "preenchendo a validação" (vale por 5 minutos, depois a tela destrava). */
+export function isIncomeValidationFilling(formData: Record<string, unknown> | null | undefined) {
+  const mark = formData?._preenchendoValidacaoRenda
+  const since = typeof mark === 'string' ? Date.parse(mark) : NaN
+  return Number.isFinite(since) && Date.now() - since < 5 * 60 * 1000
+}
