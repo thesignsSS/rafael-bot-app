@@ -185,6 +185,8 @@ type SavedIncomeValidationData = {
   finalized?: boolean
   /** O sistema já preencheu sozinho (tipo de renda e documentos) uma vez. */
   autoFilled?: boolean
+  /** O sistema já preencheu sozinho os valores e a descrição da atividade. */
+  valuesFilled?: boolean
 }
 
 /**
@@ -449,6 +451,7 @@ export function ProposalIncomeValidationForm({
     useState(false)
   const [isFinalizeModalOpen, setIsFinalizeModalOpen] = useState(false)
   const [autoFilled, setAutoFilled] = useState(savedIncomeValidationData?.autoFilled === true)
+  const [valuesFilled, setValuesFilled] = useState(savedIncomeValidationData?.valuesFilled === true)
   const [isAutoFilling, setIsAutoFilling] = useState(false)
   const [autoFillNote, setAutoFillNote] = useState<string | null>(null)
   const autoFillStartedRef = useRef(false)
@@ -1011,6 +1014,7 @@ export function ProposalIncomeValidationForm({
       documentsByField: documentFiles,
       finalized: isFinalized,
       autoFilled,
+      valuesFilled,
     })
 
   const buildNextIncomeValidationFormData = (
@@ -1116,7 +1120,7 @@ export function ProposalIncomeValidationForm({
    * vez; depois o usuário confere e ajusta à vontade.
    */
   useEffect(() => {
-    if (autoFilled || autoFillStartedRef.current || isFinalized || isFormLocked || !user?.id) {
+    if ((autoFilled && valuesFilled) || autoFillStartedRef.current || isFinalized || isFormLocked || !user?.id) {
       return
     }
 
@@ -1130,6 +1134,41 @@ export function ProposalIncomeValidationForm({
       } catch {
         // Sem a sugestão (servidor fora, cadastro desligado): tenta de novo na próxima vez.
         autoFillStartedRef.current = false
+        return
+      }
+
+      const notes: string[] = []
+
+      // Valores da simulação e descrição da atividade: só nos campos vazios.
+      const values = suggestion.values ?? {}
+      if (!valuesFilled && Object.keys(values).length > 0) {
+        const money = (amount: number | undefined) =>
+          amount ? formatCurrencyInput(String(Math.round(amount * 100))) : ''
+        const filled: string[] = []
+        const fill = (current: string, next: string, setter: (value: string) => void, label: string) => {
+          if (!current.trim() && next) {
+            setter(next)
+            filled.push(label)
+          }
+        }
+        fill(propertyValue, money(values.propertyValue), setPropertyValue, 'valor do imóvel')
+        fill(downPaymentValue, money(values.downPaymentValue), setDownPaymentValue, 'entrada')
+        fill(financedAmountValue, money(values.financedAmountValue), setFinancedAmountValue, 'valor financiado')
+        fill(
+          financingInstallmentValue,
+          money(values.financingInstallmentValue),
+          setFinancingInstallmentValue,
+          'prestação',
+        )
+        fill(activityDescription, values.activityDescription ?? '', setActivityDescription, 'descrição da atividade')
+        setValuesFilled(true)
+        if (filled.length > 0) {
+          notes.push(`Preenchido pela simulação e pelo cadastro: ${filled.join(', ')}.`)
+        }
+      }
+
+      if (autoFilled) {
+        setAutoFillNote(notes.length > 0 ? `${notes.join(' ')} Confira antes de enviar.` : null)
         return
       }
 
@@ -1151,7 +1190,6 @@ export function ProposalIncomeValidationForm({
         return [{ fieldId, document }]
       })
 
-      const notes: string[] = []
       if (!typeWasSaved && suggestion.incomeType) {
         setIncomeType(suggestion.incomeType)
         notes.push(`Tipo de renda identificado pelo cadastro: ${suggestion.incomeType}.`)
@@ -1194,7 +1232,7 @@ export function ProposalIncomeValidationForm({
     })()
     // Roda só ao abrir: as demais dependências mudam com o próprio preenchimento.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoFilled, isFinalized, isFormLocked, proposal.id, user?.id])
+  }, [autoFilled, valuesFilled, isFinalized, isFormLocked, proposal.id, user?.id])
 
   useEffect(() => {
     baseFormDataRef.current = proposal.formData ?? {}
@@ -1283,6 +1321,7 @@ export function ProposalIncomeValidationForm({
   }, [
     activityDescription,
     autoFilled,
+    valuesFilled,
     builderInstallmentValue,
     documentFiles,
     downPaymentValue,
