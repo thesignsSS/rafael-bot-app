@@ -195,8 +195,6 @@ type SavedIncomeValidationData = {
   finalized?: boolean
   /** O sistema já preencheu sozinho (tipo de renda e documentos) uma vez. */
   autoFilled?: boolean
-  /** O sistema já preencheu sozinho os valores e a descrição da atividade. */
-  valuesFilled?: boolean
 }
 
 /**
@@ -228,6 +226,26 @@ function incomeValidationFieldFor(
     default:
       return null
   }
+}
+
+/** Espaços de documento de cada tipo de renda. */
+function incomeSpecificFieldsFor(
+  incomeType: (typeof INCOME_TYPE_OPTIONS)[number],
+): DocumentFieldConfig[] {
+  return incomeType === 'Renda formal'
+    ? [...FORMAL_INCOME_DOCUMENT_FIELDS]
+    : incomeType === 'Renda informal'
+    ? [...INFORMAL_INCOME_DOCUMENT_FIELDS, ...PJ_DOCUMENT_FIELDS, ...PROFESSIONAL_DOCUMENT_FIELDS]
+    : [
+        ...FORMAL_INCOME_DOCUMENT_FIELDS,
+        ...INFORMAL_INCOME_DOCUMENT_FIELDS,
+        ...PJ_DOCUMENT_FIELDS,
+        ...PROFESSIONAL_DOCUMENT_FIELDS,
+      ]
+}
+
+function documentFieldsFor(incomeType: (typeof INCOME_TYPE_OPTIONS)[number]): DocumentFieldConfig[] {
+  return [...COMMON_DOCUMENT_FIELDS, ...incomeSpecificFieldsFor(incomeType)]
 }
 
 function isSavedIncomeValidationData(
@@ -461,7 +479,6 @@ export function ProposalIncomeValidationForm({
     useState(false)
   const [isFinalizeModalOpen, setIsFinalizeModalOpen] = useState(false)
   const [autoFilled, setAutoFilled] = useState(savedIncomeValidationData?.autoFilled === true)
-  const [valuesFilled, setValuesFilled] = useState(savedIncomeValidationData?.valuesFilled === true)
   const [isAutoFilling, setIsAutoFilling] = useState(false)
   const [autoFillNote, setAutoFillNote] = useState<string | null>(null)
   const autoFillStartedRef = useRef(false)
@@ -966,22 +983,7 @@ export function ProposalIncomeValidationForm({
     }
   }
 
-  const incomeSpecificDocumentFields: DocumentFieldConfig[] =
-    incomeType === 'Renda formal'
-      ? [...FORMAL_INCOME_DOCUMENT_FIELDS]
-      : incomeType === 'Renda informal'
-      ? [
-          ...INFORMAL_INCOME_DOCUMENT_FIELDS,
-          ...PJ_DOCUMENT_FIELDS,
-          ...PROFESSIONAL_DOCUMENT_FIELDS,
-        ]
-      : [
-          ...FORMAL_INCOME_DOCUMENT_FIELDS,
-          ...INFORMAL_INCOME_DOCUMENT_FIELDS,
-          ...PJ_DOCUMENT_FIELDS,
-          ...PROFESSIONAL_DOCUMENT_FIELDS,
-        ]
-
+  const incomeSpecificDocumentFields: DocumentFieldConfig[] = incomeSpecificFieldsFor(incomeType)
   const documentFields: DocumentFieldConfig[] = [
     ...COMMON_DOCUMENT_FIELDS,
     ...incomeSpecificDocumentFields,
@@ -1024,7 +1026,6 @@ export function ProposalIncomeValidationForm({
       documentsByField: documentFiles,
       finalized: isFinalized,
       autoFilled,
-      valuesFilled,
     })
 
   const buildNextIncomeValidationFormData = (
@@ -1125,12 +1126,13 @@ export function ProposalIncomeValidationForm({
   persistIncomeValidationDataRef.current = persistIncomeValidationData
 
   /**
-   * Ao abrir a validação pela primeira vez: tipo de renda pelo cadastro lido
-   * e cada documento da proposta no espaço certo (só espaços vazios). Roda uma
-   * vez; depois o usuário confere e ajusta à vontade.
+   * Toda vez que a validação abre: campos e espaços obrigatórios vazios
+   * recebem o que o sistema leu (valores da simulação/espelho, descrição da
+   * atividade, documentos da proposta no espaço certo). Na primeira vez também
+   * o tipo de renda e os espaços opcionais. Nunca troca o que já está lá.
    */
   useEffect(() => {
-    if ((autoFilled && valuesFilled) || autoFillStartedRef.current || isFinalized || isFormLocked || !user?.id) {
+    if (autoFillStartedRef.current || isFinalized || isFormLocked || !user?.id) {
       return
     }
 
@@ -1149,58 +1151,62 @@ export function ProposalIncomeValidationForm({
 
       const notes: string[] = []
 
-      // Valores da simulação e descrição da atividade: só nos campos vazios.
+      // Valores da simulação/espelho e descrição da atividade: só nos campos vazios.
       const values = suggestion.values ?? {}
-      if (!valuesFilled && Object.keys(values).length > 0) {
-        const money = (amount: number | undefined) =>
-          amount ? formatCurrencyInput(String(Math.round(amount * 100))) : ''
-        const filled: string[] = []
-        const fill = (current: string, next: string, setter: (value: string) => void, label: string) => {
-          if (!current.trim() && next) {
-            setter(next)
-            filled.push(label)
-          }
-        }
-        fill(propertyValue, money(values.propertyValue), setPropertyValue, 'valor do imóvel')
-        fill(downPaymentValue, money(values.downPaymentValue), setDownPaymentValue, 'entrada')
-        fill(financedAmountValue, money(values.financedAmountValue), setFinancedAmountValue, 'valor financiado')
-        fill(
-          financingInstallmentValue,
-          money(values.financingInstallmentValue),
-          setFinancingInstallmentValue,
-          'prestação',
-        )
-        fill(activityDescription, values.activityDescription ?? '', setActivityDescription, 'descrição da atividade')
-        setValuesFilled(true)
-        if (filled.length > 0) {
-          notes.push(`Preenchido pela simulação e pelo cadastro: ${filled.join(', ')}.`)
+      const money = (amount: number | undefined) =>
+        amount ? formatCurrencyInput(String(Math.round(amount * 100))) : ''
+      const filled: string[] = []
+      const fill = (current: string, next: string, setter: (value: string) => void, label: string) => {
+        if (!current.trim() && next) {
+          setter(next)
+          filled.push(label)
         }
       }
-
-      if (autoFilled) {
-        setAutoFillNote(notes.length > 0 ? `${notes.join(' ')} Confira antes de enviar.` : null)
-        return
+      fill(propertyValue, money(values.propertyValue), setPropertyValue, 'valor do imóvel')
+      fill(downPaymentValue, money(values.downPaymentValue), setDownPaymentValue, 'entrada')
+      fill(financedAmountValue, money(values.financedAmountValue), setFinancedAmountValue, 'valor financiado')
+      fill(
+        financingInstallmentValue,
+        money(values.financingInstallmentValue),
+        setFinancingInstallmentValue,
+        'prestação',
+      )
+      fill(activityDescription, values.activityDescription ?? '', setActivityDescription, 'descrição da atividade')
+      if (filled.length > 0) {
+        notes.push(`Preenchido pela simulação/espelho e pelo cadastro: ${filled.join(', ')}.`)
       }
 
+      const firstTime = !autoFilled
       const typeWasSaved = Boolean(savedIncomeValidationData?.incomeType)
-      const nextIncomeType = typeWasSaved ? incomeType : suggestion.incomeType ?? incomeType
+      const nextIncomeType = typeWasSaved || !firstTime ? incomeType : suggestion.incomeType ?? incomeType
       const kindById = new Map(suggestion.documents.map((document) => [document.documentId, document.kind]))
       const alreadyUsed = (documentId: string) =>
         Object.values(documentFiles).some((files) =>
           files.some((file) => matchesProposalDocumentReference(file, documentId)),
         )
+      const fieldsInUse = new Set(documentFieldsFor(nextIncomeType).map((field) => field.id))
+      const optionalFields = new Set(
+        documentFieldsFor(nextIncomeType).filter((field) => field.optional).map((field) => field.id),
+      )
       const targets = availableProposalDocuments.flatMap((document) => {
         const kind = kindById.get(document.id)
         const fieldId = kind ? incomeValidationFieldFor(kind, nextIncomeType) : null
 
-        if (!fieldId || (documentFiles[fieldId] ?? []).length > 0 || alreadyUsed(document.id)) {
+        if (
+          !fieldId ||
+          !fieldsInUse.has(fieldId) ||
+          // Depois da primeira vez, só os espaços obrigatórios (o opcional que o usuário esvaziou fica vazio).
+          (!firstTime && optionalFields.has(fieldId)) ||
+          (documentFiles[fieldId] ?? []).length > 0 ||
+          alreadyUsed(document.id)
+        ) {
           return []
         }
 
         return [{ fieldId, document }]
       })
 
-      if (!typeWasSaved && suggestion.incomeType) {
+      if (firstTime && !typeWasSaved && suggestion.incomeType) {
         setIncomeType(suggestion.incomeType)
         notes.push(`Tipo de renda identificado pelo cadastro: ${suggestion.incomeType}.`)
       }
@@ -1233,16 +1239,21 @@ export function ProposalIncomeValidationForm({
         }
       }
 
-      if (!suggestion.documents.some((document) => document.kind === 'ficha_cadastro')) {
+      if (
+        (documentFiles.registration_form ?? []).length === 0 &&
+        !suggestion.documents.some((document) => document.kind === 'ficha_cadastro')
+      ) {
         notes.push('A ficha cadastro do CAIXA Aqui não está na proposta: anexe no espaço "Ficha cadastro".')
       }
 
-      setAutoFilled(true)
+      if (firstTime) {
+        setAutoFilled(true)
+      }
       setAutoFillNote(notes.length > 0 ? `${notes.join(' ')} Confira antes de enviar.` : null)
     })()
     // Roda só ao abrir: as demais dependências mudam com o próprio preenchimento.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoFilled, valuesFilled, isFinalized, isFormLocked, proposal.id, user?.id])
+  }, [isFinalized, isFormLocked, proposal.id, user?.id])
 
   useEffect(() => {
     baseFormDataRef.current = proposal.formData ?? {}
@@ -1331,7 +1342,6 @@ export function ProposalIncomeValidationForm({
   }, [
     activityDescription,
     autoFilled,
-    valuesFilled,
     builderInstallmentValue,
     documentFiles,
     downPaymentValue,
