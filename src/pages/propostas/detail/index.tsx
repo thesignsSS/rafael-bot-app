@@ -768,6 +768,7 @@ export default function ProposalDetailPage() {
                 formData,
               }))
             }
+            onProposalRefreshed={(updated) => updateProposalState(() => updated)}
           />
           <ProposalCommentsSection
             pendingReason=""
