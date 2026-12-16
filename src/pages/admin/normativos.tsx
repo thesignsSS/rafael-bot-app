@@ -54,10 +54,12 @@ export default function AdminNormativosPage() {
   }, [load])
 
   function handleFiles(files: FileList | null) {
-    if (!files?.length) return
+    // Copia já: a lista do campo esvazia quando ele é limpo (logo depois, para poder escolher de novo).
+    const chosen = Array.from(files ?? [])
+    if (chosen.length === 0) return
     setPending((current) => [
       ...current.filter((item) => item.status !== 'pronto'),
-      ...Array.from(files).map((file) => ({ file, nome: suggestedName(file.name), status: 'aguardando' as const })),
+      ...chosen.map((file) => ({ file, nome: suggestedName(file.name), status: 'aguardando' as const })),
     ])
   }
 
