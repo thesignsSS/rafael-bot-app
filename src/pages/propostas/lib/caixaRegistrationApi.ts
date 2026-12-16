@@ -35,6 +35,8 @@ export type CaixaRegistration = {
   updatedAt: string
   finishedAt: string | null
   reviewedAt: string | null
+  /** Documentos que faltam ou estão vencidos (o corretor também vê). */
+  documentIssues?: string[]
   // Campos abaixo só vêm para administradores.
   id?: string
   clientCpf?: string

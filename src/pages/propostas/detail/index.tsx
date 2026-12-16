@@ -25,6 +25,7 @@ import { ProposalEditForm } from '../components/detail/ProposalEditForm'
 import { ProposalDocumentPreviewModal } from '../components/detail/ProposalDocumentPreviewModal'
 import { ProposalEmailSection } from '../components/detail/ProposalEmailSection'
 import { ProposalCaixaRegistrationSection } from '../components/detail/ProposalCaixaRegistrationSection'
+import { ProposalDocumentIssues } from '../components/detail/ProposalDocumentIssues'
 import { ProposalItbiSection } from '../components/detail/ProposalItbiSection'
 import { ProposalGuestsSection } from '../components/detail/ProposalGuestsSection'
 import { ProposalIncomeValidationForm } from '../components/detail/ProposalIncomeValidationForm'
@@ -720,6 +721,7 @@ export default function ProposalDetailPage() {
             </div>
 
             <div className="lg:col-span-2">
+              <ProposalDocumentIssues proposalId={proposal.id} refreshKey={proposalDocumentsOnly.length} />
               <ProposalDocumentsSection
                 title="Documentos da Proposta"
                 documents={proposalDocumentsOnly}
