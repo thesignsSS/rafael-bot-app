@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/auth-context'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { fetchAgentActivity, type AgentActivity } from './lib/agentActivityApi'
+import { CaixaWeeklySummarySection } from './components/CaixaWeeklySummarySection'
 import { createCopaTalk, type Chat } from './lib/copaChats'
 import {
   createSims,
@@ -539,6 +540,8 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
           ))}
         </ul>
       </section>
+
+      <CaixaWeeklySummarySection userId={currentUserProfile?.id} />
     </div>
   )
 }
