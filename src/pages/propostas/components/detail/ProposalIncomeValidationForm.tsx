@@ -480,6 +480,7 @@ export function ProposalIncomeValidationForm({
   const [isFinalizeModalOpen, setIsFinalizeModalOpen] = useState(false)
   const [autoFilled, setAutoFilled] = useState(savedIncomeValidationData?.autoFilled === true)
   const [isAutoFilling, setIsAutoFilling] = useState(false)
+  const [isReadingSuggestion, setIsReadingSuggestion] = useState(false)
   const [autoFillNote, setAutoFillNote] = useState<string | null>(null)
   const autoFillStartedRef = useRef(false)
   const [isIncomeTypeChangeModalOpen, setIsIncomeTypeChangeModalOpen] = useState(false)
@@ -1142,11 +1143,14 @@ export function ProposalIncomeValidationForm({
     void (async () => {
       let suggestion
       try {
+        setIsReadingSuggestion(true)
         suggestion = await fetchIncomeValidationSuggestion(proposal.id, userId)
       } catch {
         // Sem a sugestão (servidor fora, cadastro desligado): tenta de novo na próxima vez.
         autoFillStartedRef.current = false
         return
+      } finally {
+        setIsReadingSuggestion(false)
       }
 
       const notes: string[] = []
@@ -1900,7 +1904,12 @@ export function ProposalIncomeValidationForm({
           Anexe a documentação necessária para a etapa de validação de renda.
         </p>
 
-        {isAutoFilling ? (
+        {isReadingSuggestion ? (
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 text-body-sm text-on-surface">
+            <Icon name="progress_activity" size={18} className="animate-spin text-primary" />
+            Lendo os documentos da proposta para preencher a validação. Na primeira vez pode levar até 1 minuto: fique nesta tela.
+          </div>
+        ) : isAutoFilling ? (
           <div className="mt-4 flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 text-body-sm text-on-surface">
             <Icon name="progress_activity" size={18} className="animate-spin text-primary" />
             Colocando os documentos da proposta nos espaços certos...

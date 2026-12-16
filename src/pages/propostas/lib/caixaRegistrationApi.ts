@@ -491,6 +491,10 @@ export type IncomeDocumentKind =
   | 'conselho_classe'
   | 'comprovante_residencia'
   | 'certidao'
+  | 'imovel'
+  | 'fgts'
+  | 'fatura_cartao'
+  | 'comprovante_transferencia'
   | 'outro'
 
 export type IncomeValidationSuggestion = {
