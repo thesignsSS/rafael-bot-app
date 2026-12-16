@@ -24,7 +24,7 @@ import {
 
 /**
  * Sala dos agentes: escritório isométrico com os agentes da Effectus
- * (leitura de documentos, robô CAIXA e leitor de e-mails) movidos pelos
+ * (leitura de documentos, robô CAIXA, leitor de e-mails e validador de renda) movidos pelos
  * dados reais. Quem está trabalhando fica na mesa; quem está parado vai
  * para a copa. Somente administradores.
  */
@@ -119,7 +119,33 @@ function describe(activity: AgentActivity): Record<AgentId, Omit<AgentTarget, 'f
                 : 'na copa · busca das 07h às 20h',
             }
 
-  return { leitora, robo, carteiro }
+  const validation = activity.validation
+  const validador: Omit<AgentTarget, 'flash'> =
+    validation && validation.filling.length > 0
+      ? {
+          mood: 'working',
+          task: `preenchendo a validação de ${firstNames(validation.filling[0].clientName)}${
+            validation.filling.length > 1 ? ` (+${validation.filling.length - 1})` : ''
+          }`,
+        }
+      : {
+          mood: 'idle',
+          task:
+            validation && validation.doneToday > 0
+              ? `na copa · ${validation.doneToday} ${validation.doneToday === 1 ? 'validação' : 'validações'} hoje`
+              : 'na copa · esperando validações',
+        }
+
+  return { leitora, robo, carteiro, validador }
+}
+
+/** O que o validador fez em cada validação preenchida. */
+function validationSummary(run: { documents: number; fields: number; failed: boolean }) {
+  if (run.failed) return 'Não consegui preencher'
+  const parts = []
+  if (run.documents > 0) parts.push(`${run.documents} ${run.documents === 1 ? 'documento' : 'documentos'}`)
+  if (run.fields > 0) parts.push(`${run.fields} ${run.fields === 1 ? 'campo' : 'campos'}`)
+  return parts.length > 0 ? parts.join(' · ') : 'Preenchida'
 }
 
 type AdminAgentesPageProps = {
@@ -140,8 +166,9 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
     leitora: { mood: 'idle', task: 'carregando…', flash: null },
     robo: { mood: 'idle', task: 'carregando…', flash: null },
     carteiro: { mood: 'idle', task: 'carregando…', flash: null },
+    validador: { mood: 'idle', task: 'carregando…', flash: null },
   })
-  const papers = useRef<Record<AgentId, number>>({ leitora: 0, robo: 0, carteiro: 0 })
+  const papers = useRef<Record<AgentId, number>>({ leitora: 0, robo: 0, carteiro: 0, validador: 0 })
   const previous = useRef<AgentActivity | null>(null)
   const timers = useRef<number[]>([])
   const ready = useRef(false)
@@ -322,6 +349,17 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
           ) {
             handOver('carteiro', 'leitora')
           }
+
+          // O validador terminou de preencher uma validação de renda.
+          const lastRun = next.validation?.recent[0]
+          if (lastRun && lastRun.finishedAt !== before.validation?.recent[0]?.finishedAt) {
+            say(
+              'validador',
+              lastRun.failed
+                ? `não consegui: ${firstNames(lastRun.clientName)}`
+                : `validação pronta: ${firstNames(lastRun.clientName)}!`,
+            )
+          }
         }
 
         previous.current = next
@@ -347,6 +385,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
     { label: 'Faltam dados', value: counts?.missingData ?? 0, tone: 'text-amber-600' },
     { label: 'Para conferir', value: (counts?.toReview ?? 0) + (counts?.failed ?? 0), tone: 'text-error' },
     { label: 'Cadastrados hoje', value: counts?.doneToday ?? 0, tone: 'text-emerald-600' },
+    { label: 'Validações hoje', value: activity?.validation?.doneToday ?? 0, tone: 'text-sky-600' },
   ]
 
   /** Ponto do escritório sob o mouse (coordenadas do desenho). */
@@ -492,7 +531,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
         </div>
         <p className="mt-3 max-w-3xl text-body-md text-on-surface-variant">
           Quem tá trabalhando fica na mesa; quem está parado vai para a copa. A leitura dos documentos, o robô
-          do CAIXA Aqui e o leitor das respostas da agência, ao vivo. Atualiza a cada 5 segundos. Use o + e o − (ou
+          do CAIXA Aqui, o leitor das respostas da agência e o validador de renda, ao vivo. Atualiza a cada 5 segundos. Use o + e o − (ou
           Ctrl + rodinha do mouse, ou dois cliques) para dar zoom, e arraste para andar pela sala.
         </p>
       </section>
@@ -503,7 +542,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {boards.map((board) => (
           <div key={board.label} className="rounded-2xl border border-outline-variant bg-surface-container-lowest p-4">
             <p className="text-body-sm text-on-surface-variant">{board.label}</p>
@@ -540,6 +579,35 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
           ))}
         </ul>
       </section>
+
+      {activity?.validation && activity.validation.recent.length > 0 ? (
+        <section className="rounded-[28px] border border-outline-variant bg-surface-container-lowest p-5 sm:p-6">
+          <h2 className="text-title-lg font-semibold text-on-surface">Validações de renda preenchidas</h2>
+          <p className="mt-1 text-body-sm text-on-surface-variant">Desde o último deploy do servidor.</p>
+          <ul className="mt-3 divide-y divide-outline-variant">
+            {activity.validation.recent.map((run) => (
+              <li key={`${run.proposalId}-${run.finishedAt}`} className="flex items-center justify-between gap-3 py-2.5">
+                <Link
+                  to={`/propostas/${run.proposalId}`}
+                  className="min-w-0 truncate text-body-md text-on-surface hover:text-primary"
+                >
+                  {firstNames(run.clientName, 3)}
+                </Link>
+                <span className="flex shrink-0 items-center gap-3 text-body-sm text-on-surface-variant">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-label-sm ${
+                      run.failed ? 'bg-error-container text-on-error-container' : 'bg-surface-container-high text-on-surface'
+                    }`}
+                  >
+                    {validationSummary(run)}
+                  </span>
+                  {timeLabel(run.finishedAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <CaixaWeeklySummarySection userId={currentUserProfile?.id} />
     </div>

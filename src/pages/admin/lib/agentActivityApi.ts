@@ -24,6 +24,20 @@ export type AgentActivity = {
     lastRecorded: number | null
     lastError: string | null
   } | null
+  /** Validador de renda: preenchimentos da validação (memória do servidor, zera no deploy). */
+  validation?: {
+    filling: Array<{ proposalId: string; clientName: string }>
+    doneToday: number
+    failedToday: number
+    recent: Array<{
+      proposalId: string
+      clientName: string
+      documents: number
+      fields: number
+      failed: boolean
+      finishedAt: string
+    }>
+  }
   /** Movimento do escritório, para o papo da copa (pode faltar). */
   office?: {
     proposalsByStatus: Record<string, number>

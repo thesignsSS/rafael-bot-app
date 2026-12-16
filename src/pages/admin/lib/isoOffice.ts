@@ -5,7 +5,7 @@
  * `renderOffice` a cada quadro.
  */
 
-export type AgentId = 'leitora' | 'robo' | 'carteiro'
+export type AgentId = 'leitora' | 'robo' | 'carteiro' | 'validador'
 export type Mood = 'working' | 'idle' | 'off' | 'error'
 
 export type AgentTarget = {
@@ -36,11 +36,11 @@ type AgentSim = {
 const TILE = 26
 const ORIGIN_X = 318
 const ORIGIN_Y = 96
-const WIDTH = 18
+const WIDTH = 24
 const DEPTH = 11
 /** Largura do desenho (viewBox da página). */
-export const VIEW_WIDTH = 780
-export const VIEW_HEIGHT = 500
+export const VIEW_WIDTH = 960
+export const VIEW_HEIGHT = 580
 const SPEED = 2.4
 const CORRIDOR_Y = 5.15
 const COPA_Y = 7.1
@@ -48,14 +48,16 @@ const COPA_Y = 7.1
 export const AGENTS: Record<AgentId, { name: string; color: string; robot?: boolean; desk: Point; door: number; sofa: Point }> = {
   leitora: { name: 'Leitora de documentos', color: '#7F77DD', desk: [1, 2], door: 3.25, sofa: [4.55, 9.55] },
   robo: { name: 'Robô CAIXA Aqui', color: '#1D9E75', robot: true, desk: [7, 2], door: 9, sofa: [5.65, 9.55] },
-  carteiro: { name: 'Leitor de e-mails', color: '#D85A30', desk: [13, 2], door: 14.75, sofa: [10.6, 9.55] },
+  carteiro: { name: 'Leitor de e-mails', color: '#D85A30', desk: [13, 2], door: 14.75, sofa: [10.15, 9.55] },
+  validador: { name: 'Validador de renda', color: '#378ADD', desk: [19, 2], door: 20.75, sofa: [11.25, 9.55] },
 }
 
 const ROOMS: Array<[string, number, number]> = [
   ['DOCUMENTOS', 3, 0.2],
   ['CADASTRO CAIXA', 9, 0.2],
   ['COMUNICAÇÃO', 15, 0.2],
-  ['COPA', 9, 6.25],
+  ['VALIDAÇÃO DE RENDA', 21, 0.2],
+  ['COPA', 12, 6.25],
 ]
 
 const seatOf = (id: AgentId): Point => [AGENTS[id].desk[0] + 0.8, AGENTS[id].desk[1] + 1.25]
@@ -110,7 +112,7 @@ function route(from: Point, fromId: AgentId | 'copa', to: Point, toId: AgentId |
 /** Em que sala o agente está agora. */
 function roomAt(pos: Point): AgentId | 'copa' {
   if (pos[1] > 6) return 'copa'
-  return pos[0] < 6 ? 'leitora' : pos[0] < 12 ? 'robo' : 'carteiro'
+  return pos[0] < 6 ? 'leitora' : pos[0] < 12 ? 'robo' : pos[0] < 18 ? 'carteiro' : 'validador'
 }
 
 export function createSims(): Record<AgentId, AgentSim> {
@@ -124,7 +126,7 @@ export function createSims(): Record<AgentId, AgentSim> {
     onBreak: false,
     cup: false,
   })
-  return { leitora: make('leitora'), robo: make('robo'), carteiro: make('carteiro') }
+  return { leitora: make('leitora'), robo: make('robo'), carteiro: make('carteiro'), validador: make('validador') }
 }
 
 const atDesk = (mood: Mood) => mood !== 'idle'
@@ -189,6 +191,7 @@ const TABLE_SPOTS: Point[] = [
   [6.35, 8.55],
   [7.5, 7.65],
   [8.65, 8.55],
+  [7.5, 9.45],
 ]
 
 /** Agentes parados na copa, livres para uma pausa do café. */
@@ -313,22 +316,26 @@ function staticScene(): { floor: string; furniture: Drawable[] } {
   wall(0, 0, 0.15, DEPTH)
   wall(6, 0, 0.12, 6)
   wall(12, 0, 0.12, 6)
+  wall(18, 0, 0.12, 6)
   // Parede entre as salas e a copa, com uma porta por sala.
   wall(0, 6, 2.6, 0.12)
   wall(3.9, 6, 4.45, 0.12)
   wall(9.65, 6, 4.45, 0.12)
-  wall(15.4, 6, 2.6, 0.12)
+  wall(15.4, 6, 4.7, 0.12)
+  wall(21.4, 6, 2.6, 0.12)
 
   const plant = (x: number, y: number) =>
     add(x + y + 0.6, box(x, y, 0, 0.4, 0.4, 0.35, '#5f5e5a') + box(x + 0.05, y + 0.05, 0.35, 0.3, 0.3, 0.45, '#3B6D11') + box(x + 0.1, y + 0.1, 0.8, 0.2, 0.2, 0.25, '#639922'))
   plant(5.3, 0.4)
   plant(11.3, 0.4)
   plant(17.3, 0.4)
+  plant(23.3, 0.4)
   plant(0.4, 10.3)
   plant(17.3, 10.3)
+  plant(23.3, 10.3)
 
   // Mesas vazias, para a sala não ficar só com uma mesa.
-  for (const x of [3.6, 9.6, 15.6]) add(x + 2 + 1.2, emptyDesk(x, 2))
+  for (const x of [3.6, 9.6, 15.6, 21.6]) add(x + 2 + 1.2, emptyDesk(x, 2))
 
   // Copa: sofás, mesinha e cafeteira.
   const sofa = (x: number, y: number) => add(x + y + 2, box(x, y, 0, 2.2, 0.8, 0.3, '#8a3b2a') + box(x, y + 0.6, 0.3, 2.2, 0.22, 0.35, '#9c4632'))
