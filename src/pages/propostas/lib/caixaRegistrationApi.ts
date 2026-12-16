@@ -497,6 +497,14 @@ export type IncomeValidationSuggestion = {
   /** Pelo cadastro lido dos documentos; null quando não deu para saber. */
   incomeType: 'Renda formal' | 'Renda informal' | 'Renda mista' | null
   documents: Array<{ documentId: string; name: string; kind: IncomeDocumentKind }>
+  /** Lidos da simulação (em reais) e do cadastro; só vem o que foi achado. */
+  values?: {
+    propertyValue?: number
+    downPaymentValue?: number
+    financedAmountValue?: number
+    financingInstallmentValue?: number
+    activityDescription?: string
+  }
 }
 
 /** Validação de renda: tipo de renda e onde vai cada documento da proposta (admin ou corretor). */
