@@ -5,7 +5,7 @@
  * `renderOffice` a cada quadro.
  */
 
-export type AgentId = 'leitora' | 'robo' | 'carteiro' | 'validador' | 'triagem'
+export type AgentId = 'leitora' | 'robo' | 'carteiro' | 'validador' | 'triagem' | 'assistente'
 export type Mood = 'working' | 'idle' | 'off' | 'error'
 
 export type AgentTarget = {
@@ -58,6 +58,7 @@ export const AGENTS: Record<
   carteiro: { name: 'Leitor de e-mails', color: '#D85A30', desk: [13, 2], door: 14.75, sofa: [10.15, 9.55] },
   validador: { name: 'Validador de renda', color: '#378ADD', desk: [19, 2], door: 20.75, sofa: [11.25, 9.55] },
   triagem: { name: 'Agente de triagem', color: '#D4537E', inCopa: true, desk: [19.6, 7.4], door: 0, sofa: [13.05, 9.55] },
+  assistente: { name: 'Assistente virtual', color: '#EF9F27', inCopa: true, desk: [14.4, 7], door: 0, sofa: [15.65, 10.15] },
 }
 
 const ROOMS: Array<[string, number, number]> = [
@@ -66,6 +67,7 @@ const ROOMS: Array<[string, number, number]> = [
   ['COMUNICAÇÃO', 15, 0.2],
   ['VALIDAÇÃO DE RENDA', 21, 0.2],
   ['COPA', 7, 6.25],
+  ['ATENDIMENTO', 14.6, 6.25],
   ['TRIAGEM DE FALHAS', 20.6, 6.25],
 ]
 
@@ -144,6 +146,7 @@ export function createSims(): Record<AgentId, AgentSim> {
     carteiro: make('carteiro'),
     validador: make('validador'),
     triagem: make('triagem'),
+    assistente: make('assistente'),
   }
 }
 
@@ -211,6 +214,7 @@ const TABLE_SPOTS: Point[] = [
   [8.65, 8.55],
   [7.5, 9.45],
   [8.95, 9.3],
+  [6.2, 7.7],
 ]
 
 /** Agentes parados na copa, livres para uma pausa do café. */
@@ -357,6 +361,9 @@ function staticScene(): { floor: string; furniture: Drawable[] } {
   add(17 + 6.12 + 0.12 + 2.2, box(17, 6.12, 0, 0.12, 2.2, 0.35, '#3d3d42'))
   add(22.2 + 6.2 + 1.4, box(22.2, 6.2, 0, 1.4, 0.08, 0.9, '#d3d1c7') + box(22.35, 6.28, 0.35, 0.3, 0.01, 0.25, '#E24B4A') + box(22.8, 6.28, 0.45, 0.3, 0.01, 0.25, '#EF9F27') + box(23.2, 6.28, 0.3, 0.25, 0.01, 0.25, '#97C459'))
   add(12.6 + 9.3 + 1.6, box(12.6, 9.3, 0, 0.9, 0.8, 0.3, '#8a3b2a') + box(12.6, 9.9, 0.3, 0.9, 0.2, 0.35, '#9c4632'))
+  // Atendimento do assistente virtual: poltrona e um balãozinho de conversa na parede.
+  add(15.2 + 9.9 + 1.6, box(15.2, 9.9, 0, 0.9, 0.8, 0.3, '#8a3b2a') + box(15.2, 10.5, 0.3, 0.9, 0.2, 0.35, '#9c4632'))
+  add(14.2 + 6.2 + 1.2, box(14.2, 6.2, 0.4, 0.9, 0.06, 0.5, '#F1EFE8') + box(14.35, 6.24, 0.25, 0.2, 0.04, 0.18, '#F1EFE8'))
 
   // Mesas vazias, para a sala não ficar só com uma mesa.
   for (const x of [3.6, 9.6, 15.6, 21.6]) add(x + 2 + 1.2, emptyDesk(x, 2))

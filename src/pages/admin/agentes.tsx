@@ -25,7 +25,7 @@ import {
 /**
  * Sala dos agentes: escritório isométrico com os agentes da Effectus
  * (leitura de documentos, robô CAIXA, leitor de e-mails, validador de renda e
- * agente de triagem de falhas) movidos pelos
+ * agente de triagem de falhas e assistente virtual) movidos pelos
  * dados reais. Quem está trabalhando fica na mesa; quem está parado vai
  * para a copa. Somente administradores.
  */
@@ -155,7 +155,22 @@ function describe(activity: AgentActivity): Record<AgentId, Omit<AgentTarget, 'f
             }
           : { mood: 'idle', task: 'na copa · nenhuma falha nova' }
 
-  return { leitora, robo, carteiro, validador, triagem }
+  const chat = activity.assistant
+  const assistente: Omit<AgentTarget, 'flash'> =
+    chat && chat.answering.length > 0
+      ? {
+          mood: 'working',
+          task: `respondendo ${chat.answering[0]}${chat.answering.length > 1 ? ` (+${chat.answering.length - 1})` : ''}`,
+        }
+      : {
+          mood: 'idle',
+          task:
+            chat && chat.answeredToday > 0
+              ? `na copa · ${chat.answeredToday} ${chat.answeredToday === 1 ? 'resposta' : 'respostas'} hoje`
+              : 'na copa · esperando perguntas',
+        }
+
+  return { leitora, robo, carteiro, validador, triagem, assistente }
 }
 
 /** O agente de triagem roda no PC do robô às 8h e 14h; trabalhando = falou com o servidor há pouco. */
@@ -190,8 +205,16 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
     carteiro: { mood: 'idle', task: 'carregando…', flash: null },
     validador: { mood: 'idle', task: 'carregando…', flash: null },
     triagem: { mood: 'idle', task: 'carregando…', flash: null },
+    assistente: { mood: 'idle', task: 'carregando…', flash: null },
   })
-  const papers = useRef<Record<AgentId, number>>({ leitora: 0, robo: 0, carteiro: 0, validador: 0, triagem: 0 })
+  const papers = useRef<Record<AgentId, number>>({
+    leitora: 0,
+    robo: 0,
+    carteiro: 0,
+    validador: 0,
+    triagem: 0,
+    assistente: 0,
+  })
   const previous = useRef<AgentActivity | null>(null)
   const timers = useRef<number[]>([])
   const ready = useRef(false)
@@ -390,6 +413,13 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
           } else if ((next.triage?.fresh ?? 0) > (before.triage?.fresh ?? 0)) {
             say('triagem', 'anotei uma falha nova')
           }
+
+          // O assistente virtual terminou de responder alguém.
+          const answeredBefore = before.assistant?.answeredToday ?? 0
+          const answeredNow = next.assistant?.answeredToday ?? 0
+          if (answeredNow > answeredBefore && before.assistant?.answering[0]) {
+            say('assistente', `respondi ${before.assistant.answering[0]}!`)
+          }
         }
 
         previous.current = next
@@ -562,7 +592,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
         </div>
         <p className="mt-3 max-w-3xl text-body-md text-on-surface-variant">
           Quem tá trabalhando fica na mesa; quem está parado vai para a copa. A leitura dos documentos, o robô
-          do CAIXA Aqui, o leitor das respostas da agência, o validador de renda e o agente de triagem de falhas, ao vivo. Atualiza a cada 5 segundos. Use o + e o − (ou
+          do CAIXA Aqui, o leitor das respostas da agência, o validador de renda, o agente de triagem de falhas e o assistente virtual, ao vivo. Atualiza a cada 5 segundos. Use o + e o − (ou
           Ctrl + rodinha do mouse, ou dois cliques) para dar zoom, e arraste para andar pela sala.
         </p>
       </section>
