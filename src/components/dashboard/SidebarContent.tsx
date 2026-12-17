@@ -174,6 +174,13 @@ export function SidebarContent({
               isCollapsed={isCollapsed}
             />
             <SidebarNavItem
+              icon="report"
+              label="Falhas do sistema"
+              to="/admin/falhas"
+              onNavigate={onNavigate}
+              isCollapsed={isCollapsed}
+            />
+            <SidebarNavItem
               icon="smart_toy"
               label="Sala dos agentes"
               to="/admin/agentes"

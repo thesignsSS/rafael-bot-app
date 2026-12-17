@@ -61,9 +61,16 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
     proposalId: string | null,
     conversationId: string | null,
     engineeringRequestId?: string | null,
+    title?: string,
   ) {
     await markAsRead(notificationId)
     setIsOpen(false)
+
+    // Aviso do monitor de falhas do servidor: abre a tela de falhas.
+    if (title?.startsWith('Falha:')) {
+      navigate('/admin/falhas')
+      return
+    }
 
     if (conversationId) {
       window.dispatchEvent(
@@ -167,6 +174,7 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
                       item.proposalId,
                       item.conversationId,
                       item.engineeringRequestId,
+                      item.title,
                     )
                   }
                   className={`flex w-full flex-col items-start gap-1 border-b border-outline-variant px-4 py-4 text-left transition-colors last:border-b-0 hover:bg-surface-container-low ${

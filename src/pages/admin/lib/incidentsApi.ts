@@ -1,0 +1,98 @@
+/**
+ * Falhas do sistema (somente admin): o que o monitor do servidor registrou
+ * (robô CAIXA, leitura de documentos, fila parada, robô sem sinal, e-mails).
+ */
+
+const formSubmissionApiUrl = import.meta.env.VITE_FORM_SUBMISSION_API_URL
+const formSubmissionApiKey = import.meta.env.VITE_FORM_SUBMISSION_API_KEY
+
+export type IncidentKind = 'robo' | 'fila' | 'leitura' | 'robo_offline' | 'email'
+export type IncidentStatus = 'nova' | 'investigada' | 'correcao_proposta' | 'resolvida' | 'ignorada'
+
+export type Incident = {
+  id: string
+  kind: IncidentKind
+  proposalId: string | null
+  title: string
+  message: string
+  evidence: Record<string, unknown>
+  status: IncidentStatus
+  occurrences: number
+  firstSeenAt: string
+  lastSeenAt: string
+  diagnosis: string | null
+  prUrl: string | null
+  resolvedAt: string | null
+}
+
+export const INCIDENT_KIND_LABEL: Record<IncidentKind, { label: string; icon: string }> = {
+  robo: { label: 'Robô CAIXA', icon: 'smart_toy' },
+  fila: { label: 'Fila parada', icon: 'hourglass_top' },
+  leitura: { label: 'Leitura de documentos', icon: 'document_scanner' },
+  robo_offline: { label: 'Robô sem sinal', icon: 'wifi_off' },
+  email: { label: 'E-mails', icon: 'mail' },
+}
+
+export const INCIDENT_STATUS_LABEL: Record<IncidentStatus, string> = {
+  nova: 'Nova',
+  investigada: 'Investigada',
+  correcao_proposta: 'Correção proposta',
+  resolvida: 'Resolvida',
+  ignorada: 'Ignorada',
+}
+
+export const OPEN_STATUSES: IncidentStatus[] = ['nova', 'investigada', 'correcao_proposta']
+
+function apiUrl(path: string) {
+  if (!formSubmissionApiUrl) {
+    throw new Error('URL de envio do formulário não configurada.')
+  }
+
+  return formSubmissionApiUrl.replace(/\/form-submissions\/?$/, path)
+}
+
+function headers(json = false): Record<string, string> {
+  if (!formSubmissionApiKey) {
+    throw new Error('Chave de API de envio do formulário não configurada.')
+  }
+
+  return {
+    Authorization: `Bearer ${formSubmissionApiKey}`,
+    ...(json ? { 'Content-Type': 'application/json' } : {}),
+  }
+}
+
+async function parse<T>(response: Response): Promise<T> {
+  const data = (await response.json().catch(() => null)) as (T & { ok?: boolean; error?: string }) | null
+
+  if (!response.ok || !data || data.ok === false) {
+    throw new Error(data?.error ?? 'Não foi possível falar com o servidor das falhas.')
+  }
+
+  return data
+}
+
+export async function listIncidents(userId: string, statuses: IncidentStatus[]) {
+  const url = new URL(apiUrl('/incidents'))
+  url.searchParams.set('userId', userId)
+  if (statuses.length) url.searchParams.set('status', statuses.join(','))
+  return (await parse<{ items: Incident[] }>(await fetch(url, { headers: headers() }))).items
+}
+
+export async function setIncidentStatus(userId: string, id: string, status: IncidentStatus, diagnosis?: string) {
+  const response = await fetch(apiUrl(`/incidents/${encodeURIComponent(id)}/status`), {
+    method: 'POST',
+    headers: headers(true),
+    body: JSON.stringify({ userId, status, ...(diagnosis !== undefined ? { diagnosis } : {}) }),
+  })
+  return (await parse<{ item: Incident }>(response)).item
+}
+
+export async function scanIncidents(userId: string) {
+  const response = await fetch(apiUrl('/incidents/scan'), {
+    method: 'POST',
+    headers: headers(true),
+    body: JSON.stringify({ userId }),
+  })
+  return (await parse<{ fresh: number }>(response)).fresh
+}
