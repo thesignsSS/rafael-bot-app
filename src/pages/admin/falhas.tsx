@@ -12,6 +12,7 @@ import {
   listIncidents,
   OPEN_STATUSES,
   scanIncidents,
+  applyIncidentSuggestion,
   setIncidentStatus,
 } from './lib/incidentsApi'
 
@@ -104,8 +105,12 @@ export default function AdminFalhasPage() {
   async function handleScan() {
     setIsScanning(true)
     try {
-      const fresh = await scanIncidents(userId)
-      toast.success(fresh === 0 ? 'Nenhuma falha nova.' : `${fresh} falha(s) nova(s).`)
+      const { fresh, errors, lastError } = await scanIncidents(userId)
+      if (errors) {
+        toast.error(`Não consegui registrar ${errors} falha(s): ${lastError ?? 'erro no servidor'}`)
+      } else {
+        toast.success(fresh === 0 ? 'Nenhuma falha nova.' : `${fresh} falha(s) nova(s).`)
+      }
       await load()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível olhar agora.')
@@ -131,6 +136,27 @@ export default function AdminFalhasPage() {
       await load()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível mudar a situação.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleApply(item: Incident) {
+    const suggestion = item.suggestion
+    if (!suggestion) return
+    const who = suggestion.person === 0 ? 'proponente principal' : 'cônjuge / 2º proponente'
+    const lines = Object.entries(suggestion.fields).map(([field, value]) => `• ${field}: ${value}`)
+    const ok = window.confirm(
+      `Salvar no Cadastro CAIXA (${who}):\n\n${lines.join('\n')}\n\nO robô não é chamado: confira na proposta e use "Salvar e enviar ao robô" quando quiser.`,
+    )
+    if (!ok) return
+    setBusyId(item.id)
+    try {
+      await applyIncidentSuggestion(userId, item.id)
+      toast.success('Sugestão aplicada. Confira o cadastro na proposta.')
+      await load()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível aplicar a sugestão.')
     } finally {
       setBusyId(null)
     }
@@ -251,6 +277,21 @@ export default function AdminFalhasPage() {
                         Correção proposta (PR)
                       </a>
                     ) : null}
+                    {item.suggestion ? (
+                      <div className="mt-3 rounded-xl border border-primary/30 bg-primary-fixed/40 p-3 text-body-sm text-on-surface">
+                        <p className="font-semibold">
+                          Sugestão do agente ({item.suggestion.person === 0 ? 'proponente principal' : 'cônjuge / 2º proponente'})
+                        </p>
+                        <ul className="mt-1 space-y-0.5">
+                          {Object.entries(item.suggestion.fields).map(([field, value]) => (
+                            <li key={field}>
+                              <span className="text-on-surface-variant">{field}:</span> <span className="font-semibold">{value}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="mt-1 text-on-surface-variant">{item.suggestion.reason}</p>
+                      </div>
+                    ) : null}
 
                     {evidence.length ? (
                       <details className="mt-3">
@@ -280,6 +321,17 @@ export default function AdminFalhasPage() {
                     </button>
                   ) : (
                     <>
+                      {item.suggestion && item.proposalId ? (
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 rounded-full bg-primary px-4 py-2 text-label-md font-semibold text-on-primary transition hover:opacity-90 disabled:opacity-50"
+                          disabled={busyId === item.id}
+                          onClick={() => void handleApply(item)}
+                        >
+                          <span className="material-symbols-outlined text-[18px]">auto_fix_high</span>
+                          Aplicar sugestão
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className={ghost}

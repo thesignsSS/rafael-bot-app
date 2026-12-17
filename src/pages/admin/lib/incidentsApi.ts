@@ -22,6 +22,8 @@ export type Incident = {
   lastSeenAt: string
   diagnosis: string | null
   prUrl: string | null
+  /** Correção de dado sugerida pelo agente; "Aplicar sugestão" só salva, não manda ao robô. */
+  suggestion: IncidentSuggestion | null
   resolvedAt: string | null
 }
 
@@ -88,11 +90,35 @@ export async function setIncidentStatus(userId: string, id: string, status: Inci
   return (await parse<{ item: Incident }>(response)).item
 }
 
-export async function scanIncidents(userId: string) {
+export interface IncidentSuggestion {
+  /** 0 = proponente principal; 1, 2... = cônjuge / 2º proponente. */
+  person: number
+  fields: Record<string, string>
+  reason: string
+}
+
+export interface ScanResult {
+  fresh: number
+  /** Falhas que o servidor achou mas não conseguiu gravar. */
+  errors?: number
+  lastError?: string
+}
+
+export async function applyIncidentSuggestion(userId: string, id: string) {
+  const response = await fetch(apiUrl(`/incidents/${encodeURIComponent(id)}/apply`), {
+    method: 'POST',
+    headers: headers(true),
+    body: JSON.stringify({ userId }),
+  })
+  return (await parse<{ item: Incident }>(response)).item
+}
+
+export async function scanIncidents(userId: string): Promise<ScanResult> {
   const response = await fetch(apiUrl('/incidents/scan'), {
     method: 'POST',
     headers: headers(true),
     body: JSON.stringify({ userId }),
   })
-  return (await parse<{ fresh: number }>(response)).fresh
+  const result = await parse<ScanResult>(response)
+  return { fresh: result.fresh, errors: result.errors, lastError: result.lastError }
 }
