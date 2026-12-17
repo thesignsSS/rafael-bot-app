@@ -4,6 +4,7 @@ import { ProtectedRoute } from '../components/auth/ProtectedRoute'
 import { DashboardLayout } from '../layouts/DashboardLayout'
 import AdminPage from '../pages/admin'
 import AdminAgentesPage from '../pages/admin/agentes'
+import AdminFalhasPage from '../pages/admin/falhas'
 import AdminNormativosPage from '../pages/admin/normativos'
 import AdminWhatsAppPage from '../pages/admin/whatsapp'
 import CadastroPage from '../pages/cadastro'
@@ -58,6 +59,7 @@ export function AppRoutes() {
           <Route path="/admin/whatsapp" element={<AdminWhatsAppPage />} />
           <Route path="/admin/agentes" element={<AdminAgentesPage />} />
           <Route path="/admin/normativos" element={<AdminNormativosPage />} />
+          <Route path="/admin/falhas" element={<AdminFalhasPage />} />
           <Route path="/marketing/imoveis" element={<MarketingPage />} />
         </Route>
         {/* Aba separada da sala dos agentes: sem menu, em tela cheia. */}
