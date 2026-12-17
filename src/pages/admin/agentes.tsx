@@ -24,7 +24,8 @@ import {
 
 /**
  * Sala dos agentes: escritório isométrico com os agentes da Effectus
- * (leitura de documentos, robô CAIXA, leitor de e-mails e validador de renda) movidos pelos
+ * (leitura de documentos, robô CAIXA, leitor de e-mails, validador de renda e
+ * agente de triagem de falhas) movidos pelos
  * dados reais. Quem está trabalhando fica na mesa; quem está parado vai
  * para a copa. Somente administradores.
  */
@@ -136,8 +137,29 @@ function describe(activity: AgentActivity): Record<AgentId, Omit<AgentTarget, 'f
               : 'na copa · esperando validações',
         }
 
-  return { leitora, robo, carteiro, validador }
+  const triage = activity.triage
+  const lastAgent = triage?.lastAgentAt ? new Date(triage.lastAgentAt).getTime() : 0
+  const triagem: Omit<AgentTarget, 'flash'> = !triage
+    ? { mood: 'off', task: 'monitor de falhas desligado' }
+    : Date.now() - lastAgent < TRIAGE_ACTIVE_MS
+      ? { mood: 'working', task: triage.lastAgentAction ?? 'investigando falhas' }
+      : triage.fresh > 0
+        ? {
+            mood: 'idle',
+            task: `na copa · ${triage.fresh} ${triage.fresh === 1 ? 'falha nova' : 'falhas novas'} (8h e 14h)`,
+          }
+        : triage.proposed > 0
+          ? {
+              mood: 'idle',
+              task: `na copa · ${triage.proposed} ${triage.proposed === 1 ? 'correção' : 'correções'} p/ aprovar`,
+            }
+          : { mood: 'idle', task: 'na copa · nenhuma falha nova' }
+
+  return { leitora, robo, carteiro, validador, triagem }
 }
+
+/** O agente de triagem roda no PC do robô às 8h e 14h; trabalhando = falou com o servidor há pouco. */
+const TRIAGE_ACTIVE_MS = 3 * 60_000
 
 /** O que o validador fez em cada validação preenchida. */
 function validationSummary(run: { documents: number; fields: number; failed: boolean }) {
@@ -167,8 +189,9 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
     robo: { mood: 'idle', task: 'carregando…', flash: null },
     carteiro: { mood: 'idle', task: 'carregando…', flash: null },
     validador: { mood: 'idle', task: 'carregando…', flash: null },
+    triagem: { mood: 'idle', task: 'carregando…', flash: null },
   })
-  const papers = useRef<Record<AgentId, number>>({ leitora: 0, robo: 0, carteiro: 0, validador: 0 })
+  const papers = useRef<Record<AgentId, number>>({ leitora: 0, robo: 0, carteiro: 0, validador: 0, triagem: 0 })
   const previous = useRef<AgentActivity | null>(null)
   const timers = useRef<number[]>([])
   const ready = useRef(false)
@@ -360,6 +383,13 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
                 : `validação pronta: ${firstNames(lastRun.clientName)}!`,
             )
           }
+
+          // O agente de triagem gravou correção para o escritório aprovar.
+          if ((next.triage?.proposed ?? 0) > (before.triage?.proposed ?? 0)) {
+            say('triagem', 'correção proposta: veja em Falhas')
+          } else if ((next.triage?.fresh ?? 0) > (before.triage?.fresh ?? 0)) {
+            say('triagem', 'anotei uma falha nova')
+          }
         }
 
         previous.current = next
@@ -386,6 +416,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
     { label: 'Para conferir', value: (counts?.toReview ?? 0) + (counts?.failed ?? 0), tone: 'text-error' },
     { label: 'Cadastrados hoje', value: counts?.doneToday ?? 0, tone: 'text-emerald-600' },
     { label: 'Validações hoje', value: activity?.validation?.doneToday ?? 0, tone: 'text-sky-600' },
+    { label: 'Falhas abertas', value: activity?.triage?.open ?? 0, tone: 'text-rose-600' },
   ]
 
   /** Ponto do escritório sob o mouse (coordenadas do desenho). */
@@ -531,7 +562,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
         </div>
         <p className="mt-3 max-w-3xl text-body-md text-on-surface-variant">
           Quem tá trabalhando fica na mesa; quem está parado vai para a copa. A leitura dos documentos, o robô
-          do CAIXA Aqui, o leitor das respostas da agência e o validador de renda, ao vivo. Atualiza a cada 5 segundos. Use o + e o − (ou
+          do CAIXA Aqui, o leitor das respostas da agência, o validador de renda e o agente de triagem de falhas, ao vivo. Atualiza a cada 5 segundos. Use o + e o − (ou
           Ctrl + rodinha do mouse, ou dois cliques) para dar zoom, e arraste para andar pela sala.
         </p>
       </section>
@@ -542,7 +573,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {boards.map((board) => (
           <div key={board.label} className="rounded-2xl border border-outline-variant bg-surface-container-lowest p-4">
             <p className="text-body-sm text-on-surface-variant">{board.label}</p>
