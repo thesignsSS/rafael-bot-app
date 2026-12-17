@@ -5,7 +5,7 @@
  * `renderOffice` a cada quadro.
  */
 
-export type AgentId = 'leitora' | 'robo' | 'carteiro' | 'validador'
+export type AgentId = 'leitora' | 'robo' | 'carteiro' | 'validador' | 'triagem' | 'assistente'
 export type Mood = 'working' | 'idle' | 'off' | 'error'
 
 export type AgentTarget = {
@@ -45,11 +45,20 @@ const SPEED = 2.4
 const CORRIDOR_Y = 5.15
 const COPA_Y = 7.1
 
-export const AGENTS: Record<AgentId, { name: string; color: string; robot?: boolean; desk: Point; door: number; sofa: Point }> = {
+/**
+ * `inCopa`: a mesa fica no espaço aberto da copa (sem sala nem porta), então
+ * o caminho até ela não passa pelo corredor.
+ */
+export const AGENTS: Record<
+  AgentId,
+  { name: string; color: string; robot?: boolean; inCopa?: boolean; desk: Point; door: number; sofa: Point }
+> = {
   leitora: { name: 'Leitora de documentos', color: '#7F77DD', desk: [1, 2], door: 3.25, sofa: [4.55, 9.55] },
   robo: { name: 'Robô CAIXA Aqui', color: '#1D9E75', robot: true, desk: [7, 2], door: 9, sofa: [5.65, 9.55] },
   carteiro: { name: 'Leitor de e-mails', color: '#D85A30', desk: [13, 2], door: 14.75, sofa: [10.15, 9.55] },
   validador: { name: 'Validador de renda', color: '#378ADD', desk: [19, 2], door: 20.75, sofa: [11.25, 9.55] },
+  triagem: { name: 'Agente de triagem', color: '#D4537E', inCopa: true, desk: [19.6, 7.4], door: 0, sofa: [13.05, 9.55] },
+  assistente: { name: 'Assistente virtual', color: '#EF9F27', inCopa: true, desk: [14.4, 7], door: 0, sofa: [15.65, 10.15] },
 }
 
 const ROOMS: Array<[string, number, number]> = [
@@ -57,7 +66,9 @@ const ROOMS: Array<[string, number, number]> = [
   ['CADASTRO CAIXA', 9, 0.2],
   ['COMUNICAÇÃO', 15, 0.2],
   ['VALIDAÇÃO DE RENDA', 21, 0.2],
-  ['COPA', 12, 6.25],
+  ['COPA', 7, 6.25],
+  ['ATENDIMENTO', 14.6, 6.25],
+  ['TRIAGEM DE FALHAS', 20.6, 6.25],
 ]
 
 const seatOf = (id: AgentId): Point => [AGENTS[id].desk[0] + 0.8, AGENTS[id].desk[1] + 1.25]
@@ -99,6 +110,9 @@ const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 /** Caminho pelo corredor e pelas portas (sem atravessar paredes). */
 function route(from: Point, fromId: AgentId | 'copa', to: Point, toId: AgentId | 'copa'): Point[] {
   const out: Point[] = []
+  // Mesa na copa: anda direto, sem corredor.
+  if (fromId !== 'copa' && AGENTS[fromId].inCopa) fromId = 'copa'
+  if (toId !== 'copa' && AGENTS[toId].inCopa) toId = 'copa'
   if (fromId !== 'copa') {
     out.push([from[0], CORRIDOR_Y], [AGENTS[fromId].door, CORRIDOR_Y], [AGENTS[fromId].door, COPA_Y])
   }
@@ -126,7 +140,14 @@ export function createSims(): Record<AgentId, AgentSim> {
     onBreak: false,
     cup: false,
   })
-  return { leitora: make('leitora'), robo: make('robo'), carteiro: make('carteiro'), validador: make('validador') }
+  return {
+    leitora: make('leitora'),
+    robo: make('robo'),
+    carteiro: make('carteiro'),
+    validador: make('validador'),
+    triagem: make('triagem'),
+    assistente: make('assistente'),
+  }
 }
 
 const atDesk = (mood: Mood) => mood !== 'idle'
@@ -192,6 +213,8 @@ const TABLE_SPOTS: Point[] = [
   [7.5, 7.65],
   [8.65, 8.55],
   [7.5, 9.45],
+  [8.95, 9.3],
+  [6.2, 7.7],
 ]
 
 /** Agentes parados na copa, livres para uma pausa do café. */
@@ -333,6 +356,14 @@ function staticScene(): { floor: string; furniture: Drawable[] } {
   plant(0.4, 10.3)
   plant(17.3, 10.3)
   plant(23.3, 10.3)
+
+  // Canto da triagem de falhas: divisória baixa, quadro de avisos e poltrona na copa.
+  add(17 + 6.12 + 0.12 + 2.2, box(17, 6.12, 0, 0.12, 2.2, 0.35, '#3d3d42'))
+  add(22.2 + 6.2 + 1.4, box(22.2, 6.2, 0, 1.4, 0.08, 0.9, '#d3d1c7') + box(22.35, 6.28, 0.35, 0.3, 0.01, 0.25, '#E24B4A') + box(22.8, 6.28, 0.45, 0.3, 0.01, 0.25, '#EF9F27') + box(23.2, 6.28, 0.3, 0.25, 0.01, 0.25, '#97C459'))
+  add(12.6 + 9.3 + 1.6, box(12.6, 9.3, 0, 0.9, 0.8, 0.3, '#8a3b2a') + box(12.6, 9.9, 0.3, 0.9, 0.2, 0.35, '#9c4632'))
+  // Atendimento do assistente virtual: poltrona e um balãozinho de conversa na parede.
+  add(15.2 + 9.9 + 1.6, box(15.2, 9.9, 0, 0.9, 0.8, 0.3, '#8a3b2a') + box(15.2, 10.5, 0.3, 0.9, 0.2, 0.35, '#9c4632'))
+  add(14.2 + 6.2 + 1.2, box(14.2, 6.2, 0.4, 0.9, 0.06, 0.5, '#F1EFE8') + box(14.35, 6.24, 0.25, 0.2, 0.04, 0.18, '#F1EFE8'))
 
   // Mesas vazias, para a sala não ficar só com uma mesa.
   for (const x of [3.6, 9.6, 15.6, 21.6]) add(x + 2 + 1.2, emptyDesk(x, 2))

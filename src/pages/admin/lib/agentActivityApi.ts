@@ -38,6 +38,21 @@ export type AgentActivity = {
       finishedAt: string
     }>
   }
+  /** Agente de triagem de falhas: falhas abertas e quando ele passou por último (pode faltar). */
+  triage?: {
+    open: number
+    fresh: number
+    proposed: number
+    lastAgentAt: string | null
+    lastAgentAction: string | null
+  } | null
+  /** Assistente virtual do site: quem está sendo atendido e respostas do dia (memória; pode faltar). */
+  assistant?: {
+    answering: string[]
+    answeredToday: number
+    failedToday: number
+    lastAnsweredAt: string | null
+  } | null
   /** Movimento do escritório, para o papo da copa (pode faltar). */
   office?: {
     proposalsByStatus: Record<string, number>
