@@ -4,10 +4,14 @@ import { Icon } from '../../../../components/ui/Icon'
 import { useAuth } from '../../../../contexts/auth-context'
 import { filterProposalDocumentsExcludingIncomeValidation } from '../../lib/proposalDetailUtils'
 import { resolveFallbackEmailStatus } from '../../lib/proposalEmailStatus'
+import { fetchItbiSource } from '../../lib/caixaRegistrationApi'
 import { fetchProposalEmails, sendProposalEmail } from '../../lib/proposalsApi'
 import {
   DEFAULT_PROPOSAL_EMAIL_RECIPIENT,
   PROPOSAL_EMAIL_TEMPLATES,
+  ESPELHO_EMAIL_TEMPLATES,
+  formatSiopiProposalNumber,
+  MISSING_SIOPI_PROPOSAL_NUMBER,
   type ProposalEmailTemplateId,
 } from '../../lib/proposalEmailTemplates'
 import type {
@@ -68,6 +72,13 @@ export function ProposalEmailSection({
   const [isUploadingAttachment, setIsUploadingAttachment] = useState(false)
   const [emailEntries, setEmailEntries] = useState<ProposalEmailHistoryEntry[]>([])
   const [replyEntry, setReplyEntry] = useState<ProposalEmailHistoryEntry | null>(null)
+  /** Dados do espelho da proposta (SIOPI) para os modelos que precisam dele. */
+  const [espelho, setEspelho] = useState<{
+    proposalId: string
+    name: string
+    cpf: string
+    number: string
+  } | null>(null)
 
   const userId = user?.id
   const historyLength = history.length
@@ -100,6 +111,46 @@ export function ProposalEmailSection({
     }
   }, [proposal.id, userId, historyLength])
 
+  const needsEspelho = activeTemplateId !== null && ESPELHO_EMAIL_TEMPLATES.has(activeTemplateId)
+
+  useEffect(() => {
+    if (!needsEspelho || !userId || espelho?.proposalId === proposal.id) {
+      return
+    }
+
+    let isCancelled = false
+
+    fetchItbiSource(proposal.id, userId)
+      .then((source) => {
+        if (isCancelled) return
+        const buyer = source.data.adquirentes[0]
+        setEspelho({
+          proposalId: proposal.id,
+          name: buyer?.nome?.trim() ?? '',
+          cpf: buyer?.cpfCnpj?.trim() ?? '',
+          number: formatSiopiProposalNumber(source.data.numeroProposta ?? ''),
+        })
+        if (!source.espelho) {
+          toast.warning('Não achei o espelho da proposta nos documentos (PDF do SIOPI com "espelho" no nome). Preencha o número da proposta no texto.')
+        } else if (!source.data.numeroProposta) {
+          toast.warning('O espelho não trouxe o número da proposta. Preencha no texto.')
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) {
+          toast.error('Não consegui ler o espelho da proposta. Confira os dados no texto.')
+        }
+      })
+
+    return () => {
+      isCancelled = true
+    }
+  }, [needsEspelho, userId, proposal.id, espelho?.proposalId])
+
+  const espelhoForProposal = espelho?.proposalId === proposal.id ? espelho : null
+  const templateClientName = (needsEspelho && espelhoForProposal?.name) || proposal.client.name
+  const templateClientCpf = (needsEspelho && espelhoForProposal?.cpf) || proposal.client.cpf
+
   const emailEntryByCommentId = new Map(
     emailEntries.map((entry) => [entry.commentId, entry]),
   )
@@ -125,6 +176,11 @@ export function ProposalEmailSection({
     bodyText: string,
   ) => {
     if (!user?.id || !activeTemplate) {
+      return
+    }
+
+    if (bodyText.includes(MISSING_SIOPI_PROPOSAL_NUMBER)) {
+      toast.error('Preencha o número da proposta no SIOPI antes de enviar.')
       return
     }
 
@@ -271,8 +327,9 @@ export function ProposalEmailSection({
           templateLabel={activeTemplate.buttonLabel}
           subject={activeTemplate.subject}
           bodyPreview={activeTemplate.buildText({
-            clientName: proposal.client.name,
-            clientCpf: proposal.client.cpf,
+            clientName: templateClientName,
+            clientCpf: templateClientCpf,
+            siopiProposalNumber: espelhoForProposal?.number,
             propertyCode: getFormDataText(proposal.formData, [
               'Código do Imóvel',
               'Codigo do Imovel',
