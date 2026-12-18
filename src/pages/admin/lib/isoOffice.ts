@@ -5,7 +5,7 @@
  * `renderOffice` a cada quadro.
  */
 
-export type AgentId = 'leitora' | 'robo' | 'carteiro' | 'validador' | 'triagem' | 'assistente'
+export type AgentId = 'leitora' | 'robo' | 'carteiro' | 'validador' | 'triagem' | 'assistente' | 'seguranca'
 export type Mood = 'working' | 'idle' | 'off' | 'error'
 
 export type AgentTarget = {
@@ -59,6 +59,7 @@ export const AGENTS: Record<
   validador: { name: 'Validador de renda', color: '#378ADD', desk: [19, 2], door: 20.75, sofa: [11.25, 9.55] },
   triagem: { name: 'Agente de triagem', color: '#D4537E', inCopa: true, desk: [19.6, 7.4], door: 0, sofa: [13.05, 9.55] },
   assistente: { name: 'Assistente virtual', color: '#EF9F27', inCopa: true, desk: [14.4, 7], door: 0, sofa: [15.65, 10.15] },
+  seguranca: { name: 'Agente de segurança', color: '#5F5E5A', inCopa: true, desk: [21.9, 8.9], door: 0, sofa: [18.65, 10.15] },
 }
 
 const ROOMS: Array<[string, number, number]> = [
@@ -68,7 +69,7 @@ const ROOMS: Array<[string, number, number]> = [
   ['VALIDAÇÃO DE RENDA', 21, 0.2],
   ['COPA', 7, 6.25],
   ['ATENDIMENTO', 14.6, 6.25],
-  ['TRIAGEM DE FALHAS', 20.6, 6.25],
+  ['FALHAS E SEGURANÇA', 20.6, 6.25],
 ]
 
 const seatOf = (id: AgentId): Point => [AGENTS[id].desk[0] + 0.8, AGENTS[id].desk[1] + 1.25]
@@ -147,6 +148,7 @@ export function createSims(): Record<AgentId, AgentSim> {
     validador: make('validador'),
     triagem: make('triagem'),
     assistente: make('assistente'),
+    seguranca: make('seguranca'),
   }
 }
 
@@ -215,6 +217,7 @@ const TABLE_SPOTS: Point[] = [
   [7.5, 9.45],
   [8.95, 9.3],
   [6.2, 7.7],
+  [9.0, 7.75],
 ]
 
 /** Agentes parados na copa, livres para uma pausa do café. */
@@ -355,7 +358,8 @@ function staticScene(): { floor: string; furniture: Drawable[] } {
   plant(23.3, 0.4)
   plant(0.4, 10.3)
   plant(17.3, 10.3)
-  plant(23.3, 10.3)
+  // Canto da segurança: o vaso fica atrás da mesa, sem tapar a cadeira.
+  plant(23.4, 7.6)
 
   // Canto da triagem de falhas: divisória baixa, quadro de avisos e poltrona na copa.
   add(17 + 6.12 + 0.12 + 2.2, box(17, 6.12, 0, 0.12, 2.2, 0.35, '#3d3d42'))
@@ -364,6 +368,10 @@ function staticScene(): { floor: string; furniture: Drawable[] } {
   // Atendimento do assistente virtual: poltrona e um balãozinho de conversa na parede.
   add(15.2 + 9.9 + 1.6, box(15.2, 9.9, 0, 0.9, 0.8, 0.3, '#8a3b2a') + box(15.2, 10.5, 0.3, 0.9, 0.2, 0.35, '#9c4632'))
   add(14.2 + 6.2 + 1.2, box(14.2, 6.2, 0.4, 0.9, 0.06, 0.5, '#F1EFE8') + box(14.35, 6.24, 0.25, 0.2, 0.04, 0.18, '#F1EFE8'))
+
+  // Canto do agente de segurança: poltrona na copa e um escudo na divisória.
+  add(18.2 + 9.9 + 1.6, box(18.2, 9.9, 0, 0.9, 0.8, 0.3, '#8a3b2a') + box(18.2, 10.5, 0.3, 0.9, 0.2, 0.35, '#9c4632'))
+  add(17 + 8.6 + 0.6, box(17.13, 8.75, 0.35, 0.04, 0.35, 0.4, '#5F5E5A') + box(17.15, 8.83, 0.45, 0.03, 0.19, 0.22, '#97C459'))
 
   // Mesas vazias, para a sala não ficar só com uma mesa.
   for (const x of [3.6, 9.6, 15.6, 21.6]) add(x + 2 + 1.2, emptyDesk(x, 2))

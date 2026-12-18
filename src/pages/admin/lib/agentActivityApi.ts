@@ -46,6 +46,14 @@ export type AgentActivity = {
     lastAgentAt: string | null
     lastAgentAction: string | null
   } | null
+  /** Agente de segurança: vigia do servidor e alertas de segurança abertos (pode faltar). */
+  security?: {
+    open: number
+    fresh: number
+    lastAlertAt: string | null
+    watching: boolean
+    tokens: Record<string, number> | null
+  } | null
   /** Assistente virtual do site: quem está sendo atendido e respostas do dia (memória; pode faltar). */
   assistant?: {
     answering: string[]
