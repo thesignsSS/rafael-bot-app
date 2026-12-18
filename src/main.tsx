@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.tsx'
+import { installApiAuth } from './lib/apiAuth'
 import {
   APP_PREFERENCES_STORAGE_KEY,
   resolveThemeColorScheme,
@@ -52,6 +53,9 @@ if (storedPreferences) {
     // Ignore invalid saved preferences.
   }
 }
+
+// Toda chamada ao servidor da Effectus leva o token da sessão (segurança, fase B).
+installApiAuth()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -120,7 +120,10 @@ function playIncomingMessageSound() {
 }
 
 export function ChatWidget() {
-  const { currentUserProfile } = useAuth()
+  const { currentUserProfile, session } = useAuth()
+  // Ref: o token renova a cada hora; não precisa reconectar o chat por isso.
+  const accessTokenRef = useRef<string | null>(null)
+  accessTokenRef.current = session?.access_token ?? null
   const { preferences } = usePreferences()
   const [isDirectoryOpen, setIsDirectoryOpen] = useState(false)
   const [isOfflineListOpen, setIsOfflineListOpen] = useState(false)
@@ -321,7 +324,7 @@ export function ChatWidget() {
     let socket: WebSocket
 
     try {
-      socket = new WebSocket(resolveChatWebSocketUrl(currentUserId))
+      socket = new WebSocket(resolveChatWebSocketUrl(currentUserId, accessTokenRef.current))
     } catch {
       return
     }

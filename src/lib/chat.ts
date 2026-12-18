@@ -223,7 +223,7 @@ export async function sendChatMessage(
   )
 }
 
-export function resolveChatWebSocketUrl(userId: string) {
+export function resolveChatWebSocketUrl(userId: string, accessToken?: string | null) {
   if (!formSubmissionApiUrl || !formSubmissionApiKey) {
     throw new Error('Chat em tempo real não configurado.')
   }
@@ -233,5 +233,9 @@ export function resolveChatWebSocketUrl(userId: string) {
   const wsUrl = new URL('/ws/chat', `${protocol}//${apiUrl.host}`)
   wsUrl.searchParams.set('userId', userId)
   wsUrl.searchParams.set('apiKey', formSubmissionApiKey)
+  // Token da sessão: o servidor confere quem está logado (fase B da segurança).
+  if (accessToken) {
+    wsUrl.searchParams.set('token', accessToken)
+  }
   return wsUrl.toString()
 }
