@@ -52,6 +52,8 @@ export type ItbiValues = {
   fgts: string
   subsidio: string
   orgaoFinanciador: string
+  /** "Valor Atribuído" da Avaliação de Engenharia no espelho. */
+  avaliacao: string
 }
 
 export type ItbiData = {

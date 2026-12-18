@@ -129,7 +129,7 @@ function wrap(font: PDFFont, text: string, size: number, width: number) {
 }
 
 /** Gera o ofício em PDF (A4) com os dados conferidos na tela do ITBI. */
-export async function buildOficioSfhPdf(form: ItbiForm, valorAvaliacao: string) {
+export async function buildOficioSfhPdf(form: ItbiForm) {
   const pdf = await PDFDocument.create()
   const page = pdf.addPage([595.28, 841.89])
   const regular = await pdf.embedFont(StandardFonts.Helvetica)
@@ -177,7 +177,7 @@ export async function buildOficioSfhPdf(form: ItbiForm, valorAvaliacao: string) 
 
   const itbi = computeOficioItbi(form)
   const compra = parseBrMoney(form.valores.compraVenda)
-  const avaliacao = parseBrMoney(valorAvaliacao)
+  const avaliacao = parseBrMoney(form.valores.avaliacao ?? '')
 
   labelValue('Endereço do Imóvel:', oficioPropertyAddress(form), y)
   y -= 20
