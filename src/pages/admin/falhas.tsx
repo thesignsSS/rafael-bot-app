@@ -15,6 +15,7 @@ import {
   applyIncidentSuggestion,
   setIncidentStatus,
 } from './lib/incidentsApi'
+import { FalhasSemanaReflexos } from './components/FalhasSemanaReflexos'
 
 type View = 'abertas' | 'resolvida' | 'ignorada' | 'todas'
 
@@ -80,6 +81,7 @@ export default function AdminFalhasPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [isScanning, setIsScanning] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [summaryKey, setSummaryKey] = useState(0)
 
   useDocumentTitle('Falhas do sistema | Effectus')
 
@@ -131,8 +133,12 @@ export default function AdminFalhasPage() {
     }
     setBusyId(item.id)
     try {
-      await setIncidentStatus(userId, item.id, status, diagnosis)
+      const { reflex } = await setIncidentStatus(userId, item.id, status, diagnosis)
       toast.success(`Falha marcada como ${INCIDENT_STATUS_LABEL[status].toLowerCase()}.`)
+      if (reflex) {
+        toast.info('Reflexo novo: vocês ignoraram 3 iguais, então as próximas assim o sistema ignora sozinho.')
+      }
+      setSummaryKey((key) => key + 1)
       await load()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível mudar a situação.')
@@ -171,7 +177,8 @@ export default function AdminFalhasPage() {
             <h1 className="text-headline-xl font-semibold text-on-surface">Falhas do sistema</h1>
             <p className="mt-3 max-w-3xl text-body-md text-on-surface-variant">
               O servidor olha a cada 10 minutos o robô CAIXA, a leitura de documentos, a fila e os e-mails, e registra
-              aqui cada falha com as provas. A mesma falha só soma no contador.
+              aqui cada falha com as provas. A mesma falha só soma no contador. O agente de triagem investiga as
+              novas às 8h e às 14h.
             </p>
           </div>
           <button type="button" className={button} onClick={() => void handleScan()} disabled={isScanning || !userId}>
@@ -179,6 +186,8 @@ export default function AdminFalhasPage() {
           </button>
         </div>
       </section>
+
+      <FalhasSemanaReflexos userId={userId} refreshKey={summaryKey} />
 
       <section className={`${card} flex flex-wrap items-center gap-3`}>
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Situação">

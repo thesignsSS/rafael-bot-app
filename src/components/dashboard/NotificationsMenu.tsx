@@ -66,8 +66,8 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
     await markAsRead(notificationId)
     setIsOpen(false)
 
-    // Aviso do monitor de falhas do servidor: abre a tela de falhas.
-    if (title?.startsWith('Falha:')) {
+    // Aviso do monitor de falhas do servidor (falha, relatório da semana, reflexo novo): abre a tela de falhas.
+    if (title?.startsWith('Falha:') || title?.startsWith('Falhas:')) {
       navigate('/admin/falhas')
       return
     }
