@@ -5,6 +5,7 @@ import { Icon } from '../../../../components/ui/Icon'
 import { useAuth } from '../../../../contexts/auth-context'
 import { fetchItbiSource } from '../../lib/caixaRegistrationApi'
 import { templatesFor, todayBr } from '../../lib/itbi/itbiTemplates'
+import { computeOficioItbi, formatBrMoney, needsOficioSfh } from '../../lib/itbi/oficioSfh'
 import {
   EMPTY_PARTY,
   type ItbiForm,
@@ -167,9 +168,14 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
   const [source, setSource] = useState<ItbiSource | null>(null)
   const [form, setForm] = useState<ItbiForm | null>(null)
   const [templateId, setTemplateId] = useState('')
+  const [valorAvaliacao, setValorAvaliacao] = useState('')
+  const [isGeneratingOficio, setIsGeneratingOficio] = useState(false)
 
   const templates = useMemo(() => (form ? templatesFor(form) : null), [form])
   const template = templates?.all.find((item) => item.id === templateId) ?? null
+  // Pacajus pede também o ofício (declaração SFH) que a agência assina pelo gov.br.
+  const showOficio = Boolean(form && (needsOficioSfh(form) || templateId === 'pacajus'))
+  const oficioItbi = form && showOficio ? computeOficioItbi(form) : null
 
   const open = async () => {
     if (!userId) return
@@ -183,6 +189,7 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
       setSource(loaded)
       setForm(next)
       setTemplateId(templatesFor(next).suggested?.id ?? '')
+      setValorAvaliacao('')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível ler os dados do ITBI.')
       setIsOpen(false)
@@ -211,18 +218,38 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
         console.warn('ITBI: campos do modelo não encontrados', template.id, missingFields)
       }
 
-      const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = safeFileName(`ITBI ${form.imovel.cidade || template.id} - ${form.adquirentes[0]?.nome || clientName}.pdf`)
-      link.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      download(bytes, `ITBI ${form.imovel.cidade || template.id} - ${form.adquirentes[0]?.nome || clientName}.pdf`)
       toast.success('Requerimento de ITBI gerado. Confira antes de imprimir e assinar.')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível gerar o PDF.')
     } finally {
       setIsGenerating(false)
+    }
+  }
+
+  const download = (bytes: Uint8Array, filename: string) => {
+    const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = safeFileName(filename)
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+
+  const generateOficio = async () => {
+    if (!form) return
+    setIsGeneratingOficio(true)
+    try {
+      // pdf-lib só é baixado quando alguém gera o ofício.
+      const { buildOficioSfhPdf } = await import('../../lib/itbi/oficioSfh')
+      const bytes = await buildOficioSfhPdf(form, valorAvaliacao)
+      download(bytes, `Oficio ITBI Pacajus - ${form.adquirentes[0]?.nome || clientName}.pdf`)
+      toast.success('Ofício gerado. Confira e envie para a agência assinar pelo gov.br.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível gerar o ofício.')
+    } finally {
+      setIsGeneratingOficio(false)
     }
   }
 
@@ -358,6 +385,28 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
                       Campos de corretagem/imobiliária ficam em branco no requerimento.
                     </p>
                   </section>
+
+                  {showOficio ? (
+                    <section className="space-y-3 rounded-xl border border-outline-variant p-4">
+                      <h4 className="text-headline-md font-semibold text-on-surface">Ofício de Pacajus (declaração SFH)</h4>
+                      <p className="text-body-sm text-on-surface-variant">
+                        Vai junto com o requerimento; a agência assina pelo gov.br. Usa os mesmos dados acima. O valor de
+                        avaliação não vem no espelho: informe o do laudo (em branco, a linha sai vazia).
+                      </p>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                        <TextInput label="Valor de avaliação do imóvel" value={valorAvaliacao} onChange={setValorAvaliacao} />
+                      </div>
+                      {oficioItbi ? (
+                        <p className="text-body-md text-on-surface">
+                          ITBI: {formatBrMoney(oficioItbi.itbiFinanciado)} (0,5% de {formatBrMoney(oficioItbi.financiado)} financiado) +{' '}
+                          {formatBrMoney(oficioItbi.itbiNaoFinanciado)} (2% de {formatBrMoney(oficioItbi.naoFinanciado)} não financiado) ={' '}
+                          <strong>{formatBrMoney(oficioItbi.total)}</strong>
+                        </p>
+                      ) : (
+                        <p className="text-body-sm text-error">Informe o valor de compra e venda para calcular o ITBI.</p>
+                      )}
+                    </section>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-wrap justify-end gap-3 border-t border-outline-variant p-6">
@@ -368,6 +417,17 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
                   >
                     Fechar
                   </button>
+                  {showOficio ? (
+                    <button
+                      type="button"
+                      disabled={isGeneratingOficio}
+                      onClick={() => void generateOficio()}
+                      className="inline-flex items-center gap-2 rounded-lg border border-primary px-4 py-2.5 text-label-md font-semibold text-primary transition-all hover:bg-surface-container-low disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Icon name="draft" size={18} />
+                      {isGeneratingOficio ? 'Gerando…' : 'Gerar ofício (SFH)'}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     disabled={!template || isGenerating}
