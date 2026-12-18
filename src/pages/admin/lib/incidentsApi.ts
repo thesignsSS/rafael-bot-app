@@ -87,7 +87,62 @@ export async function setIncidentStatus(userId: string, id: string, status: Inci
     headers: headers(true),
     body: JSON.stringify({ userId, status, ...(diagnosis !== undefined ? { diagnosis } : {}) }),
   })
-  return (await parse<{ item: Incident }>(response)).item
+  const result = await parse<{ item: Incident; reflex?: IncidentReflex | null }>(response)
+  return { item: result.item, reflex: result.reflex ?? null }
+}
+
+/** Fase 4: regra aprendida — falhas iguais a esta o monitor ignora sozinho. */
+export interface IncidentReflex {
+  id: string
+  signature: string
+  kind: IncidentKind
+  sampleTitle: string
+  sampleMessage: string
+  action: 'ignorar'
+  active: boolean
+  createdBy: string
+  createdAt: string
+  disabledAt: string | null
+}
+
+export interface IncidentWeeklyReport {
+  from: string
+  to: string
+  seen: number
+  fresh: number
+  byKind: Partial<Record<IncidentKind, number>>
+  resolved: number
+  ignored: number
+  openNow: number
+  waitingApproval: number
+  prs: Array<{ title: string; prUrl: string; status: IncidentStatus }>
+  topRepeated: Array<{ id: string; title: string; occurrences: number; status: IncidentStatus }>
+  reflexesActive: number
+  reflexesNew: Array<{ id: string; sampleTitle: string; createdAt: string }>
+}
+
+export async function getIncidentReport(userId: string, days = 7) {
+  const url = new URL(apiUrl('/incidents/report'))
+  url.searchParams.set('userId', userId)
+  url.searchParams.set('days', String(days))
+  const response = await fetch(url, { headers: headers() })
+  return (await parse<{ report: IncidentWeeklyReport }>(response)).report
+}
+
+export async function listIncidentReflexes(userId: string) {
+  const url = new URL(apiUrl('/incidents/reflexes'))
+  url.searchParams.set('userId', userId)
+  const response = await fetch(url, { headers: headers() })
+  return (await parse<{ items: IncidentReflex[] }>(response)).items
+}
+
+export async function setIncidentReflexActive(userId: string, id: string, active: boolean) {
+  const response = await fetch(apiUrl(`/incidents/reflexes/${encodeURIComponent(id)}`), {
+    method: 'POST',
+    headers: headers(true),
+    body: JSON.stringify({ userId, active }),
+  })
+  return (await parse<{ item: IncidentReflex }>(response)).item
 }
 
 export interface IncidentSuggestion {
