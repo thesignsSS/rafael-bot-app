@@ -6,7 +6,7 @@
 const formSubmissionApiUrl = import.meta.env.VITE_FORM_SUBMISSION_API_URL
 const formSubmissionApiKey = import.meta.env.VITE_FORM_SUBMISSION_API_KEY
 
-export type IncidentKind = 'robo' | 'fila' | 'leitura' | 'robo_offline' | 'email'
+export type IncidentKind = 'robo' | 'fila' | 'leitura' | 'robo_offline' | 'email' | 'seguranca'
 export type IncidentStatus = 'nova' | 'investigada' | 'correcao_proposta' | 'resolvida' | 'ignorada'
 
 export type Incident = {
@@ -33,6 +33,7 @@ export const INCIDENT_KIND_LABEL: Record<IncidentKind, { label: string; icon: st
   leitura: { label: 'Leitura de documentos', icon: 'document_scanner' },
   robo_offline: { label: 'Robô sem sinal', icon: 'wifi_off' },
   email: { label: 'E-mails', icon: 'mail' },
+  seguranca: { label: 'Segurança', icon: 'shield' },
 }
 
 export const INCIDENT_STATUS_LABEL: Record<IncidentStatus, string> = {
