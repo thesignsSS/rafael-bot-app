@@ -53,6 +53,9 @@ export type AgentActivity = {
     lastAlertAt: string | null
     watching: boolean
     tokens: Record<string, number> | null
+    /** Última vez que o agente de segurança (PC do escritório, 7h) falou com o servidor. */
+    lastAgentAt?: string | null
+    lastAgentAction?: string | null
   } | null
   /** Assistente virtual do site: quem está sendo atendido e respostas do dia (memória; pode faltar). */
   assistant?: {

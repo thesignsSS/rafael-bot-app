@@ -171,9 +171,12 @@ function describe(activity: AgentActivity): Record<AgentId, Omit<AgentTarget, 'f
         }
 
   const security = activity.security
+  const lastSecurityAgent = security?.lastAgentAt ? new Date(security.lastAgentAt).getTime() : 0
   const seguranca: Omit<AgentTarget, 'flash'> = !security
     ? { mood: 'off', task: 'vigia de segurança desligado' }
-    : security.fresh > 0
+    : Date.now() - lastSecurityAgent < TRIAGE_ACTIVE_MS
+      ? { mood: 'working', task: security.lastAgentAction ?? 'procurando brechas' }
+      : security.fresh > 0
       ? {
           mood: 'error',
           task: `${security.fresh} ${security.fresh === 1 ? 'alerta novo' : 'alertas novos'}: veja em Falhas`,
