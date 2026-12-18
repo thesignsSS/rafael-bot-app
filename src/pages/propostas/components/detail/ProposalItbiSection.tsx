@@ -62,6 +62,7 @@ const VALUE_FIELDS: Field<ItbiValues>[] = [
   { key: 'compraVenda', label: 'Valor total declarado (compra e venda)' },
   { key: 'financiado', label: 'Valor financiado (SFH)' },
   { key: 'naoFinanciado', label: 'Valor não financiado' },
+  { key: 'avaliacao', label: 'Valor de avaliação (engenharia)' },
   { key: 'orgaoFinanciador', label: 'Órgão financiador' },
 ]
 
@@ -168,7 +169,6 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
   const [source, setSource] = useState<ItbiSource | null>(null)
   const [form, setForm] = useState<ItbiForm | null>(null)
   const [templateId, setTemplateId] = useState('')
-  const [valorAvaliacao, setValorAvaliacao] = useState('')
   const [isGeneratingOficio, setIsGeneratingOficio] = useState(false)
 
   const templates = useMemo(() => (form ? templatesFor(form) : null), [form])
@@ -185,11 +185,16 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
 
     try {
       const loaded = await fetchItbiSource(proposalId, userId)
-      const next: ItbiForm = { ...loaded.data, dataRequerimento: todayBr(), percentualTransmitido: '100%' }
+      const next: ItbiForm = {
+        ...loaded.data,
+        // Backend antigo pode não mandar a avaliação.
+        valores: { ...loaded.data.valores, avaliacao: loaded.data.valores.avaliacao ?? '' },
+        dataRequerimento: todayBr(),
+        percentualTransmitido: '100%',
+      }
       setSource(loaded)
       setForm(next)
       setTemplateId(templatesFor(next).suggested?.id ?? '')
-      setValorAvaliacao('')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível ler os dados do ITBI.')
       setIsOpen(false)
@@ -243,7 +248,7 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
     try {
       // pdf-lib só é baixado quando alguém gera o ofício.
       const { buildOficioSfhPdf } = await import('../../lib/itbi/oficioSfh')
-      const bytes = await buildOficioSfhPdf(form, valorAvaliacao)
+      const bytes = await buildOficioSfhPdf(form)
       download(bytes, `Oficio ITBI Pacajus - ${form.adquirentes[0]?.nome || clientName}.pdf`)
       toast.success('Ofício gerado. Confira e envie para a agência assinar pelo gov.br.')
     } catch (error) {
@@ -390,12 +395,8 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
                     <section className="space-y-3 rounded-xl border border-outline-variant p-4">
                       <h4 className="text-headline-md font-semibold text-on-surface">Ofício de Pacajus (declaração SFH)</h4>
                       <p className="text-body-sm text-on-surface-variant">
-                        Vai junto com o requerimento; a agência assina pelo gov.br. Usa os mesmos dados acima. O valor de
-                        avaliação não vem no espelho: informe o do laudo (em branco, a linha sai vazia).
+                        Vai junto com o requerimento; a agência assina pelo gov.br. Usa os mesmos dados acima, inclusive o valor de avaliação (lido da Avaliação de Engenharia do espelho).
                       </p>
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                        <TextInput label="Valor de avaliação do imóvel" value={valorAvaliacao} onChange={setValorAvaliacao} />
-                      </div>
                       {oficioItbi ? (
                         <p className="text-body-md text-on-surface">
                           ITBI: {formatBrMoney(oficioItbi.itbiFinanciado)} (0,5% de {formatBrMoney(oficioItbi.financiado)} financiado) +{' '}
