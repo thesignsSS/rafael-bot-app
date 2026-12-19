@@ -25,6 +25,7 @@ import {
 } from '../../lib/caixaRegistrationApi'
 import { DASHBOARD_HEADER_FEEDBACK_EVENT } from '../../../../lib/dashboard-header-feedback'
 import { ProposalDocumentPreviewModal } from './ProposalDocumentPreviewModal'
+import { IncomeValidationChecks } from './IncomeValidationChecks'
 
 const PRODUCT_OPTIONS = [
   'Conta',
@@ -1821,6 +1822,8 @@ export function ProposalIncomeValidationForm({
             <li>Inclua os comprovantes de renda conforme o tipo de renda selecionado.</li>
           </ul>
         </div>
+
+        <IncomeValidationChecks proposalId={proposal.id} userId={user?.id} />
 
         <div className="mt-5 grid gap-4">
           {documentFields.map((field) => {

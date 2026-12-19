@@ -150,12 +150,19 @@ export function caixaOptionsFor(
   return options.fields[field] ?? []
 }
 
+/** Etapa 4 dos normativos: o que conferir na renda, com a referência do item. */
+export type IncomeCheck = { text: string; reference: string; problem?: boolean }
+export type PersonIncomeChecks = { person: string; name: string; items: IncomeCheck[] }
+
 export async function fetchCaixaRegistration(proposalId: string, userId: string) {
   const url = new URL(apiUrl(`/proposals/${proposalId}/caixa-registration`))
   url.searchParams.set('brokerUserId', userId)
-  const data = await parse<{ enabled: boolean; registration: CaixaRegistration | null; options?: CaixaFieldOptions | null }>(
-    await fetch(url, { headers: headers() }),
-  )
+  const data = await parse<{
+    enabled: boolean
+    registration: CaixaRegistration | null
+    options?: CaixaFieldOptions | null
+    incomeChecks?: PersonIncomeChecks[]
+  }>(await fetch(url, { headers: headers() }))
   return data
 }
 
