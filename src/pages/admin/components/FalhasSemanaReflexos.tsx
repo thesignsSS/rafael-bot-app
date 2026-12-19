@@ -7,6 +7,7 @@ import {
   type IncidentKind,
   type IncidentReflex,
   type IncidentWeeklyReport,
+  type IncidentWeeklySecurity,
   listIncidentReflexes,
   setIncidentReflexActive,
 } from '../lib/incidentsApi'
@@ -140,6 +141,8 @@ export function FalhasSemanaReflexos({ userId, refreshKey }: { userId: string; r
         ) : null}
       </section>
 
+      {report.security ? <SegurancaSemana security={report.security} /> : null}
+
       <section className={card}>
         <h2 className="text-headline-md font-semibold text-on-surface">Reflexos</h2>
         <p className="mt-1 text-body-sm text-on-surface-variant">
@@ -180,5 +183,68 @@ export function FalhasSemanaReflexos({ userId, refreshKey }: { userId: string; r
         )}
       </section>
     </>
+  )
+}
+
+function formatDateTime(value: string | null) {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
+/** Fase 3 do agente de segurança: alertas da semana e o que o servidor barrou. */
+function SegurancaSemana({ security }: { security: IncidentWeeklySecurity }) {
+  const server = security.server
+  const refused = (server?.logins?.invalid ?? 0) + (server?.logins?.mismatch ?? 0)
+  const numbers = [
+    { label: 'Alertas na semana', value: security.seen, tone: 'text-on-surface' },
+    { label: 'Resolvidos', value: security.resolved, tone: 'text-emerald-600' },
+    { label: 'Abertos agora', value: security.openNow, tone: security.openNow ? 'text-error' : 'text-on-surface' },
+    { label: 'Logins recusados', value: refused, tone: refused ? 'text-amber-600' : 'text-on-surface' },
+  ]
+
+  return (
+    <section className={card}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-headline-md font-semibold text-on-surface">Segurança da semana</h2>
+        <p className="text-body-sm text-on-surface-variant">
+          Agente de segurança · última passada {formatDateTime(server?.lastAgentAt ?? null)}
+        </p>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {numbers.map((item) => (
+          <div key={item.label} className="rounded-xl bg-surface-container-low p-3">
+            <p className="text-body-sm text-on-surface-variant">{item.label}</p>
+            <p className={`mt-1 text-headline-md font-semibold ${item.tone}`}>{item.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {security.open.length ? (
+        <div className="mt-4">
+          <p className="text-label-md font-semibold text-on-surface">Alertas abertos</p>
+          <ul className="mt-1 space-y-1 text-body-sm text-on-surface">
+            {security.open.map((item) => (
+              <li key={item.id}>
+                {item.title} <span className="text-on-surface-variant">· {formatDateTime(item.lastSeenAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="mt-4 text-body-sm text-on-surface-variant">Nenhum alerta de segurança aberto.</p>
+      )}
+
+      {server ? (
+        <p className="mt-4 text-body-sm text-on-surface-variant">
+          Desde {formatDateTime(server.since)} (último deploy): {server.blockedTotal} IP(s) bloqueado(s) por excesso
+          {server.blockedNow ? ` (${server.blockedNow} agora)` : ''}, {server.refusedOrigins} site(s) de fora recusado(s),{' '}
+          {server.logins?.none ?? 0} chamada(s) ainda sem token.
+        </p>
+      ) : null}
+    </section>
   )
 }
