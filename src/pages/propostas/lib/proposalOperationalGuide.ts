@@ -237,7 +237,7 @@ function splitIntoTaskSegments(value: string) {
 
 function normalizeTaskLabel(value: string) {
   return value
-    .replace(/^[0-9]+[\.\)\-]\s*/, '')
+    .replace(/^[0-9]+[.)-]\s*/, '')
     .replace(/^pend[êe]ncia[:\s-]*/i, '')
     .replace(/^motivo[:\s-]*/i, '')
     .trim()

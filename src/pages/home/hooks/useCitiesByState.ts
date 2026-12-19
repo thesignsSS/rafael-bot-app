@@ -76,7 +76,7 @@ export function useCitiesByState(stateCode: string) {
 
         setCities(sortedCities)
         setError('')
-      } catch (fetchError) {
+      } catch {
         if (isCancelled) {
           return
         }
