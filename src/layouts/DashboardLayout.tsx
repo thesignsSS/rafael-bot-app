@@ -1,8 +1,10 @@
+import { Suspense } from 'react'
 import { Outlet } from 'react-router-dom'
 import { DashboardFooter } from '../components/dashboard/DashboardFooter'
 import { DashboardHeader } from '../components/dashboard/DashboardHeader'
 import { DashboardSidebar } from '../components/dashboard/DashboardSidebar'
 import { useDashboardLayout } from './hooks/useDashboardLayout'
+import { PageLoading } from '../routes/PageLoading'
 
 export function DashboardLayout() {
   const {
@@ -44,7 +46,9 @@ export function DashboardLayout() {
           />
 
           <main className="dashboard-main-shell min-h-[calc(100vh-4rem)] p-4 sm:p-8">
-            <Outlet />
+            <Suspense fallback={<PageLoading />}>
+              <Outlet />
+            </Suspense>
           </main>
 
           <DashboardFooter />
