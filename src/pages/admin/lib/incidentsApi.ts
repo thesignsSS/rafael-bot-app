@@ -120,6 +120,25 @@ export interface IncidentWeeklyReport {
   topRepeated: Array<{ id: string; title: string; occurrences: number; status: IncidentStatus }>
   reflexesActive: number
   reflexesNew: Array<{ id: string; sampleTitle: string; createdAt: string }>
+  /** Agente de segurança: os alertas não entram nos números de falhas. Servidor antigo não manda. */
+  security?: IncidentWeeklySecurity
+}
+
+export interface IncidentWeeklySecurity {
+  seen: number
+  fresh: number
+  resolved: number
+  openNow: number
+  open: Array<{ id: string; title: string; lastSeenAt: string | null }>
+  /** Contadores do servidor desde o último deploy. */
+  server: {
+    since: string | null
+    logins: { ok: number; invalid: number; mismatch: number; none: number } | null
+    blockedTotal: number
+    blockedNow: number
+    refusedOrigins: number
+    lastAgentAt: string | null
+  } | null
 }
 
 export async function getIncidentReport(userId: string, days = 7) {
