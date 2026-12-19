@@ -94,14 +94,19 @@ export function useProposalsList() {
           const total = firstPage.total
           const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
-          for (let nextPage = 2; nextPage <= totalPages; nextPage += 1) {
-            const response = await fetchProposals({
-              brokerUserId,
-              page: nextPage,
-              pageSize: PAGE_SIZE,
-              search: debouncedQuery,
-            })
+          // As outras páginas ao mesmo tempo (antes era uma depois da outra).
+          const rest = await Promise.all(
+            Array.from({ length: totalPages - 1 }, (_, index) =>
+              fetchProposals({
+                brokerUserId,
+                page: index + 2,
+                pageSize: PAGE_SIZE,
+                search: debouncedQuery,
+              }),
+            ),
+          )
 
+          for (const response of rest) {
             allItems.push(...response.items)
           }
 
