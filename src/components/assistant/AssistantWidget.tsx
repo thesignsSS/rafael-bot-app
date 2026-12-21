@@ -226,6 +226,11 @@ export function AssistantWidget() {
     setInputValue(prompt)
   }
 
+  // Fase C: o servidor só responde a quem está logado; fora da conta, sem botão.
+  if (!user) {
+    return null
+  }
+
   return (
     <>
       <button
