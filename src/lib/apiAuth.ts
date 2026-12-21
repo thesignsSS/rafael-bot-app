@@ -7,6 +7,11 @@ import { supabase } from './supabase'
  *
  * Fica num ponto só (um "embrulho" do fetch) para valer em todas as telas,
  * inclusive as que ainda vão ser criadas.
+ *
+ * Fase C: o servidor recusa (401 "Sessão expirada") pedido do site sem token ou
+ * com token vencido. Antes de desistir, o site renova a sessão uma vez e repete
+ * o pedido; se ainda assim não der, sai da conta e volta para o login com o
+ * aviso "Sessão expirada".
  */
 
 export const USER_TOKEN_HEADER = 'x-user-token'
@@ -45,6 +50,53 @@ export async function currentAccessToken(): Promise<string | null> {
   }
 }
 
+/** Pede ao Supabase um token novo (quando o atual venceu ou sumiu). */
+async function refreshedAccessToken(): Promise<string | null> {
+  try {
+    const { data } = await supabase.auth.refreshSession()
+    return data.session?.access_token ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Marca lida pela tela de login para mostrar o aviso uma vez. */
+export const SESSION_EXPIRED_MARK = 'effectus:sessao-expirada'
+
+/** A resposta é o 401 de sessão expirada do servidor (e não outro 401)? */
+export async function isSessionExpiredResponse(response: Response): Promise<boolean> {
+  if (response.status !== 401) return false
+  try {
+    const body = (await response.clone().json()) as { error?: unknown }
+    return typeof body?.error === 'string' && body.error.startsWith('Sessão expirada')
+  } catch {
+    return false
+  }
+}
+
+let endingSession = false
+/** Esta aba já teve sessão? Sem isso, quem nunca entrou não vê "Sessão expirada". */
+let hadSession = false
+
+/** Sai da conta: a rota protegida leva para o login, que mostra o aviso. */
+async function endExpiredSession() {
+  if (endingSession || !hadSession) return
+  endingSession = true
+  try {
+    window.sessionStorage.setItem(SESSION_EXPIRED_MARK, '1')
+  } catch {
+    // sessionStorage indisponível: só não mostra o aviso.
+  }
+  try {
+    await supabase.auth.signOut({ scope: 'local' })
+  } catch {
+    // Mesmo sem conseguir avisar o Supabase, a sessão local é apagada.
+  } finally {
+    endingSession = false
+    hadSession = false
+  }
+}
+
 function requestUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') return input
   if (input instanceof URL) return input.toString()
@@ -73,16 +125,34 @@ export function installApiAuth(
       return originalFetch(input, init)
     }
 
-    const token = await currentAccessToken()
+    const send = (token: string | null) => {
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+      if (token) headers.set(USER_TOKEN_HEADER, token)
+      return originalFetch(input, { ...init, headers })
+    }
+
+    // Sem sessão no navegador (login vencido com a aba aberta): tenta renovar.
+    const token = (await currentAccessToken()) ?? (await refreshedAccessToken())
     if (!token) {
-      return originalFetch(input, init)
+      const response = await send(null)
+      if (await isSessionExpiredResponse(response)) void endExpiredSession()
+      return response
     }
 
-    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
-    if (!headers.has(USER_TOKEN_HEADER)) {
-      headers.set(USER_TOKEN_HEADER, token)
+    hadSession = true
+    const response = await send(token)
+    if (!(await isSessionExpiredResponse(response))) return response
+
+    // O servidor disse que o token venceu: renova uma vez e repete o pedido.
+    const renewed = await refreshedAccessToken()
+    if (renewed && renewed !== token) {
+      const retried = await send(renewed)
+      if (!(await isSessionExpiredResponse(retried))) return retried
+      void endExpiredSession()
+      return retried
     }
 
-    return originalFetch(input, { ...init, headers })
+    void endExpiredSession()
+    return response
   }
 }
