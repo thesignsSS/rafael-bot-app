@@ -15,6 +15,11 @@ import { supabase } from '../lib/supabase'
 import type { AuthChangeEvent } from '@supabase/supabase-js'
 
 const PROFILE_CACHE_STORAGE_PREFIX = 'effectus-current-user-profile:'
+// Busca o perfil de novo sem a pessoa sair e entrar: a cada 5 minutos com a aba
+// aberta e ao voltar para a aba (no máximo 1 vez por minuto). Assim um acesso
+// liberado ou retirado na Administração vale logo.
+const PROFILE_REFRESH_INTERVAL_MS = 5 * 60_000
+const PROFILE_REFRESH_MIN_GAP_MS = 60_000
 
 function buildFallbackProfile(user: User): CurrentUserProfile {
   const role = parseUserRole(user)
@@ -235,6 +240,72 @@ export function useAuthSession(): AuthContextValue {
 
     await loadProfileForSession(sessionRef.current, { force: true })
   }, [loadProfileForSession])
+
+  // Atualização silenciosa: não mostra carregando nem tira a tela; se der erro,
+  // fica o perfil que já estava. Perfil desativado: sai, como no login.
+  const lastSilentRefreshRef = useRef(Date.now())
+
+  useEffect(() => {
+    const refreshSilently = async () => {
+      const userId = sessionRef.current?.user?.id
+
+      if (!userId || Date.now() - lastSilentRefreshRef.current < PROFILE_REFRESH_MIN_GAP_MS) {
+        return
+      }
+
+      lastSilentRefreshRef.current = Date.now()
+
+      try {
+        const profile = await fetchCurrentUserProfile(userId)
+
+        if (sessionRef.current?.user?.id !== userId) {
+          return
+        }
+
+        if (!profile.isActive) {
+          profileCacheRef.current.delete(userId)
+          clearStoredProfile(userId)
+          setCurrentUserProfile(null)
+          setProfileError('Seu perfil está inativo. Entre em contato com um administrador.')
+          await supabase.auth.signOut()
+          return
+        }
+
+        const previous = profileCacheRef.current.get(userId)
+
+        if (previous && JSON.stringify(previous) === JSON.stringify(profile)) {
+          return
+        }
+
+        profileCacheRef.current.set(userId, profile)
+        storeProfile(userId, profile)
+        setCurrentUserProfile(profile)
+      } catch {
+        // Sem conexão ou servidor reiniciando: tenta de novo na próxima vez.
+      }
+    }
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshSilently()
+      }
+    }
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshSilently()
+      }
+    }, PROFILE_REFRESH_INTERVAL_MS)
+
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [])
 
   const signOut = useCallback(async () => {
     const currentUserId = sessionRef.current?.user?.id
