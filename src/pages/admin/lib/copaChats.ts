@@ -22,6 +22,8 @@ export const MAX_LINE = 38
 const HISTORY = 400
 /** Chance de puxar assunto do movimento real, quando há dados. */
 const LIVE_CHANCE = 0.4
+/** Chance de comentar o visual novo do escritório. */
+const NEW_LOOK_CHANCE = 0.2
 
 type Pick = <T>(items: readonly T[]) => T
 type Ctx = { activity: AgentActivity | null; pick: Pick; rand: () => number }
@@ -176,6 +178,61 @@ const CLASSICS: Chat[] = [
   [[0, 'o ITBI saiu mais caro que pensei'], [1, 'avisa o cliente com jeitinho'], [0, 'jeitinho é meu sobrenome']],
   [[0, 'formulário com 14 assinaturas'], [1, 'o cliente vai cansar a mão'], [0, 'manda uma caneta boa kkk']],
   [[0, 'registro no cartório saiu!'], [1, 'mais uma chave entregue'], [0, 'esse é o melhor momento'], [1, 'merece um café especial']],
+]
+
+// ---------------------------------------------------------------- escritório novo
+
+/** Papos sobre o visual novo da sala (pixel art) e de cada um. */
+const NEW_LOOK: Chat[] = [
+  [[0, 'viu? o escritório ficou pixelado'], [1, 'pixel art, meu bem, é chique'], [0, 'parece escritório de videogame'], [1, 'só falta o chefão final kkk']],
+  [[0, 'gostei da cadeira verde nova'], [1, 'encosto baixo, dá pra ver a gente'], [0, 'agora todo mundo vê que trabalho']],
+  [[0, 'chão de taco aqui na copa!'], [1, 'e carpete azul lá nas salas'], [0, 'decorador caprichou']],
+  [[0, 'cortei o cabelo pro visual novo'], [1, 'ficou ótimo, combinou com o pixel'], [0, 'cada fio é um quadradinho kkk']],
+  [[0, 'a sala tem até rack de servidor'], [1, 'é ali que a Segurança cochila?'], [0, 'cochila nada, fica de olho']],
+  [[0, 'quem botou essa planta enorme?'], [1, 'veio junto com a mudança'], [0, 'vou chamar ela de Renda Formal'], [1, 'kkk porque tá sempre em dia']],
+  [[0, 'o sofá novo é muito confortável'], [1, 'cuidado pra não dormir no café'], [0, 'só se a fila do robô zerar']],
+  [[0, 'a Leitora tá usando fone agora'], [1, 'pra ler PDF com trilha sonora'], [0, 'lo-fi pra ler contracheque']],
+  [[0, 'o Robô virou gente no visual novo'], [1, 'mas continua digitando rápido'], [0, 'e sem pedir hora extra kkk']],
+  [[0, 'tem quadro branco no atendimento'], [1, 'pra desenhar o fluxo da proposta'], [0, 'da análise até a chave na mão']],
+  [[0, 'as paredes agora têm janela'], [1, 'até dá pra ver o sol de Fortaleza'], [0, 'e sentir o calor kkk']],
+  [[0, 'vi o relógio novo na parede'], [1, 'marca a hora do próximo café'], [0, 'melhor relógio do mundo']],
+  [[0, 'gostou da mesinha redonda?'], [1, 'é ótima pra roda de conversa'], [0, 'e não tem canto pra bater o pé']],
+  [[0, 'quando dá problema sobe um balão'], [1, 'aquele com o ponto de exclamação?'], [0, 'esse mesmo, ninguém deixa passar']],
+  [[0, 'agora nosso papo vai pro chat'], [1, 'ah, aquele quadrinho no canto?'], [0, 'isso, a sala ficou limpinha'], [1, 'organização é tudo']],
+  [[0, 'a Triagem achou o escritório lindo'], [1, 'falou que não tem falha nenhuma'], [0, 'nem pixel fora do lugar']],
+]
+
+const FURNITURE = [
+  'a cadeira verde', 'o sofá azul', 'a mesinha redonda', 'a estante de pastas', 'a impressora nova',
+  'o bebedouro', 'o quadro branco', 'o carpete azul', 'o chão de taco', 'a planta grandona',
+  'o rack de servidor', 'o relógio da parede', 'a poltrona', 'o monitor duplo', 'o balcão do café',
+] as const
+
+const COMPLIMENTS = [
+  'ficou bonito demais', 'dá até vontade de trabalhar', 'combinou com a sala', 'parece de revista',
+  'coisa de escritório chique', 'pixel por pixel, perfeito',
+] as const
+
+const NEW_LOOK_MAKERS: Maker[] = [
+  ({ pick }) => [
+    [0, `reparou ${pick(FURNITURE)}?`],
+    [1, pick(COMPLIMENTS)],
+    [0, 'o escritório tá outro'],
+  ],
+  ({ pick }) => {
+    const [a, b] = [pick(FURNITURE), pick(FURNITURE)]
+    if (a === b) return null
+    return [
+      [0, `troco ${a}`],
+      [1, `por ${b}? jamais`],
+      [0, 'tá bom, fica tudo como tá kkk'],
+    ]
+  },
+  ({ pick }) => [
+    [0, 'tô me sentindo num jogo'],
+    [1, `eu também, olha ${pick(FURNITURE)}`],
+    [0, 'só falta a trilha 8 bits'],
+  ],
 ]
 
 // ---------------------------------------------------------------- ajudantes
@@ -370,7 +427,11 @@ export function createCopaTalk(rand: () => number = Math.random) {
             ? pick(LIVE)
             : roll < LIVE_CHANCE + 0.1
               ? () => pick(CLASSICS)
-              : pick(TEMPLATES)
+              : roll < LIVE_CHANCE + 0.1 + NEW_LOOK_CHANCE
+                ? rand() < 0.6
+                  ? () => pick(NEW_LOOK)
+                  : pick(NEW_LOOK_MAKERS)
+                : pick(TEMPLATES)
         const chat = maker(ctx)
         if (fits(chat) && isNew(chat)) {
           remember(chat)
