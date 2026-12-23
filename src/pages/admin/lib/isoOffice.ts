@@ -47,10 +47,10 @@ export const AGENTS: Record<
   AgentId,
   { name: string; color: string; robot?: boolean; inCopa?: boolean; desk: Point; door: number; sofa: Point }
 > = {
-  leitora: { name: 'Leitora de documentos', color: '#7F77DD', desk: [1, 2], door: 3.25, sofa: [4.55, 9.55] },
-  robo: { name: 'Robô CAIXA Aqui', color: '#1D9E75', robot: true, desk: [7, 2], door: 9, sofa: [5.65, 9.55] },
-  carteiro: { name: 'Leitor de e-mails', color: '#D85A30', desk: [13, 2], door: 14.75, sofa: [10.15, 9.55] },
-  validador: { name: 'Validador de renda', color: '#378ADD', desk: [19, 2], door: 20.75, sofa: [11.25, 9.55] },
+  leitora: { name: 'Leitora de documentos', color: '#7F77DD', desk: [1, 2], door: 3.5, sofa: [4.55, 9.55] },
+  robo: { name: 'Robô CAIXA Aqui', color: '#1D9E75', robot: true, desk: [7, 2], door: 9.5, sofa: [5.65, 9.55] },
+  carteiro: { name: 'Leitor de e-mails', color: '#D85A30', desk: [13, 2], door: 14.5, sofa: [10.15, 9.55] },
+  validador: { name: 'Validador de renda', color: '#378ADD', desk: [19, 2], door: 20.5, sofa: [11.25, 9.55] },
   triagem: { name: 'Agente de triagem', color: '#D4537E', inCopa: true, desk: [19.6, 7.4], door: 0, sofa: [13.05, 9.55] },
   assistente: { name: 'Assistente virtual', color: '#EF9F27', inCopa: true, desk: [14.4, 7], door: 0, sofa: [15.65, 10.15] },
   seguranca: { name: 'Agente de segurança', color: '#5F5E5A', inCopa: true, desk: [21.9, 8.9], door: 0, sofa: [18.65, 10.15] },
@@ -303,8 +303,11 @@ export function layoutTags(boxes: TagBox[]): TagBox[] {
     while (moved) {
       moved = false
       for (const other of placed) {
+        // Folga de 0,01 px: sem ela, um arredondamento da conta pode achar
+        // colisão com a etiqueta que acabou de ser empurrada e ficar em laço.
         const overlapX = item.box.left < other.left + other.width + TAG_GAP && other.left < item.box.left + item.box.width + TAG_GAP
-        const overlapY = item.box.top < other.top + TAG_HEIGHT + TAG_GAP && other.top < item.box.top + TAG_HEIGHT + TAG_GAP
+        const overlapY =
+          item.box.top < other.top + TAG_HEIGHT + TAG_GAP - 0.01 && other.top < item.box.top + TAG_HEIGHT + TAG_GAP - 0.01
         if (overlapX && overlapY) {
           item.box.top = other.top - TAG_HEIGHT - TAG_GAP
           moved = true

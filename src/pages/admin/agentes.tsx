@@ -18,10 +18,8 @@ import {
   type AgentId,
   type AgentTarget,
 } from './lib/isoOffice'
-import type { Office3D } from './lib/office3d'
-
-/** Mesmo zoom inicial de lib/office3d (lá não dá para importar sem baixar o three.js). */
-const START_ZOOM = 1.7
+import { OfficePixel } from './lib/officePixel'
+import { loadSalaAtlas } from './lib/salaAtlas'
 
 /**
  * Sala dos agentes: escritório isométrico com os agentes da Effectus
@@ -32,7 +30,6 @@ const START_ZOOM = 1.7
  */
 
 const POLL_MS = 5000
-const MAX_ZOOM = 4
 const ZOOM_STEP = 1.4
 const FLASH_MS = 5000
 const PAPER_MS = 15_000
@@ -194,10 +191,11 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
   const { currentUserProfile } = useAuth()
   const [activity, setActivity] = useState<AgentActivity | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [zoom, setZoom] = useState(START_ZOOM)
-  const [no3d, setNo3d] = useState(false)
+  const [zoom, setZoom] = useState(1)
+  const [maxZoom, setMaxZoom] = useState(4)
+  const [noArt, setNoArt] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const officeRef = useRef<Office3D | null>(null)
+  const officeRef = useRef<OfficePixel | null>(null)
   const sims = useRef(createSims())
   const targets = useRef<Record<AgentId, AgentTarget>>({
     leitora: { mood: 'idle', task: 'carregando…', flash: null },
@@ -300,7 +298,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
     }
   }, [])
 
-  // Escritório em 3D (three.js, baixado só nesta página) e a animação, um quadro
+  // Escritório em pixel art (desenhos baixados do Supabase) e a animação, um quadro
   // por vez, direto no canvas (sem re-render do React).
   useEffect(() => {
     let frame = 0
@@ -318,16 +316,21 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
       frame = requestAnimationFrame(draw)
     }
 
-    void import('./lib/office3d')
-      .then(({ Office3D }) => {
+    void loadSalaAtlas()
+      .then((atlas) => {
         if (!alive || !containerRef.current) return
-        const office = new Office3D(containerRef.current, { wheelNeedsCtrl: !standalone })
-        office.onZoomChange = setZoom
+        const office = new OfficePixel(containerRef.current, atlas, { wheelNeedsCtrl: !standalone })
+        office.onZoomChange = (value) => {
+          setZoom(value)
+          setMaxZoom(office.maxZoom)
+        }
+        setZoom(office.zoom)
+        setMaxZoom(office.maxZoom)
         officeRef.current = office
         frame = requestAnimationFrame(draw)
       })
       .catch(() => {
-        if (alive) setNo3d(true)
+        if (alive) setNoArt(true)
       })
 
     const pending = timers.current
@@ -481,10 +484,10 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
         ref={containerRef}
         className={`${standalone ? 'h-full' : 'aspect-[960/580]'} relative w-full overflow-hidden rounded-2xl ${zoomed ? 'cursor-grab' : ''}`}
         role="img"
-        aria-label="Escritório em 3D com os agentes da Effectus trabalhando"
+        aria-label="Escritório em pixel art com os agentes da Effectus trabalhando"
       >
-        {no3d ? (
-          <p className="p-6 text-body-md text-[#F1EFE8]">Este navegador não conseguiu abrir o escritório em 3D.</p>
+        {noArt ? (
+          <p className="p-6 text-body-md text-[#F1EFE8]">Não foi possível carregar os desenhos da sala dos agentes.</p>
         ) : null}
       </div>
       <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
@@ -495,7 +498,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
           type="button"
           className={zoomButton}
           onClick={() => officeRef.current?.zoomBy(ZOOM_STEP)}
-          disabled={zoom >= MAX_ZOOM - 0.001}
+          disabled={zoom >= maxZoom - 0.001}
           aria-label="Aproximar"
         >
           +
