@@ -93,7 +93,7 @@ function dateLine(form: Pick<ItbiForm, 'dataRequerimento'>) {
 }
 
 /** Troca o que a fonte padrão do PDF não escreve. */
-function encodable(font: PDFFont, text: string) {
+export function encodable(font: PDFFont, text: string) {
   return [...text.replace(/\s+/g, ' ').trim()]
     .map((char) => {
       try {
@@ -112,7 +112,7 @@ function encodable(font: PDFFont, text: string) {
     .join('')
 }
 
-function wrap(font: PDFFont, text: string, size: number, width: number) {
+export function wrap(font: PDFFont, text: string, size: number, width: number) {
   const lines: string[] = []
   let line = ''
   for (const word of text.split(' ')) {

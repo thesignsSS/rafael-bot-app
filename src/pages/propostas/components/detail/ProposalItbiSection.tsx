@@ -6,6 +6,7 @@ import { useAuth } from '../../../../contexts/auth-context'
 import { fetchItbiSource } from '../../lib/caixaRegistrationApi'
 import { templatesFor, todayBr } from '../../lib/itbi/itbiTemplates'
 import { computeOficioItbi, formatBrMoney, needsOficioSfh } from '../../lib/itbi/oficioSfh'
+import { needsDeclaracaoCaixa } from '../../lib/itbi/declaracaoItbiCaixa'
 import {
   EMPTY_PARTY,
   type ItbiForm,
@@ -170,12 +171,15 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
   const [form, setForm] = useState<ItbiForm | null>(null)
   const [templateId, setTemplateId] = useState('')
   const [isGeneratingOficio, setIsGeneratingOficio] = useState(false)
+  const [isGeneratingDeclaracao, setIsGeneratingDeclaracao] = useState(false)
 
   const templates = useMemo(() => (form ? templatesFor(form) : null), [form])
   const template = templates?.all.find((item) => item.id === templateId) ?? null
   // Pacajus pede também o ofício (declaração SFH) que a agência assina pelo gov.br.
   const showOficio = Boolean(form && (needsOficioSfh(form) || templateId === 'pacajus'))
   const oficioItbi = form && showOficio ? computeOficioItbi(form) : null
+  // Itaitinga, Eusébio, Maracanaú e Caucaia: declaração de ITBI da CAIXA (SFH) que a agência assina.
+  const showDeclaracao = Boolean(form && (needsDeclaracaoCaixa(form) || ['itaitinga', 'eusebio', 'maracanau', 'caucaia'].includes(templateId)))
 
   const open = async () => {
     if (!userId) return
@@ -255,6 +259,22 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
       toast.error(error instanceof Error ? error.message : 'Não foi possível gerar o ofício.')
     } finally {
       setIsGeneratingOficio(false)
+    }
+  }
+
+  const generateDeclaracao = async () => {
+    if (!form) return
+    setIsGeneratingDeclaracao(true)
+    try {
+      // pdf-lib só é baixado quando alguém gera a declaração.
+      const { buildDeclaracaoCaixaPdf } = await import('../../lib/itbi/declaracaoItbiCaixa')
+      const bytes = await buildDeclaracaoCaixaPdf(form)
+      download(bytes, `Declaracao ITBI CAIXA - ${form.adquirentes[0]?.nome || clientName}.pdf`)
+      toast.success('Declaração gerada. Confira e envie para a agência assinar.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível gerar a declaração.')
+    } finally {
+      setIsGeneratingDeclaracao(false)
     }
   }
 
@@ -408,6 +428,18 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
                       )}
                     </section>
                   ) : null}
+
+                  {showDeclaracao ? (
+                    <section className="space-y-3 rounded-xl border border-outline-variant p-4">
+                      <h4 className="text-headline-md font-semibold text-on-surface">Declaração de ITBI da CAIXA (SFH)</h4>
+                      <p className="text-body-sm text-on-surface-variant">
+                        Vai junto com o requerimento em Itaitinga, Eusébio, Maracanaú e Caucaia; a agência assina. Usa os mesmos dados acima: compradores, vendedores, endereço do imóvel, avaliação, venda, financiamento e não financiado.
+                      </p>
+                      {!form.valores.avaliacao.trim() ? (
+                        <p className="text-body-sm text-error">Informe o valor de avaliação (Avaliação de Engenharia do espelho).</p>
+                      ) : null}
+                    </section>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-wrap justify-end gap-3 border-t border-outline-variant p-6">
@@ -427,6 +459,17 @@ export function ProposalItbiSection({ proposalId, clientName }: { proposalId: st
                     >
                       <Icon name="draft" size={18} />
                       {isGeneratingOficio ? 'Gerando…' : 'Gerar ofício (SFH)'}
+                    </button>
+                  ) : null}
+                  {showDeclaracao ? (
+                    <button
+                      type="button"
+                      disabled={isGeneratingDeclaracao}
+                      onClick={() => void generateDeclaracao()}
+                      className="inline-flex items-center gap-2 rounded-lg border border-primary px-4 py-2.5 text-label-md font-semibold text-primary transition-all hover:bg-surface-container-low disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Icon name="draft" size={18} />
+                      {isGeneratingDeclaracao ? 'Gerando…' : 'Gerar declaração (CAIXA)'}
                     </button>
                   ) : null}
                   <button
