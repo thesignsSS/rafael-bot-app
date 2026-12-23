@@ -43,7 +43,6 @@ export function AppRoutes() {
             <Route path="/engenharia/laudo" element={<LaudoConsultaPage />} />
             <Route path="/engenharia/nova" element={<EngenhariaNovaPage />} />
             <Route path="/engenharia/:requestId" element={<EngenhariaRequestDetailPage />} />
-            <Route path="/certidoes" element={<CertidoesPage />} />
             <Route path="/perfil" element={<PerfilPage />} />
             <Route path="/convites" element={<ConvitesPage />} />
             <Route path="/propostas" element={<PropostasPage />} />
@@ -62,6 +61,8 @@ export function AppRoutes() {
         <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
           <Route element={<DashboardLayout />}>
             <Route path="/admin" element={<AdminPage />} />
+            {/* Certidões: só administradores. */}
+            <Route path="/certidoes" element={<CertidoesPage />} />
             <Route path="/admin/whatsapp" element={<AdminWhatsAppPage />} />
             <Route path="/admin/agentes" element={<AdminAgentesPage />} />
             <Route path="/admin/normativos" element={<AdminNormativosPage />} />

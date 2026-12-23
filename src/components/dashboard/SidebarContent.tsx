@@ -114,13 +114,16 @@ export function SidebarContent({
           onNavigate={onNavigate}
           isCollapsed={isCollapsed}
         />
-        <SidebarNavItem
-          icon="fact_check"
-          label="Certidões"
-          to="/certidoes"
-          onNavigate={onNavigate}
-          isCollapsed={isCollapsed}
-        />
+        {/* Certidões: só administradores. */}
+        {isAdmin ? (
+          <SidebarNavItem
+            icon="fact_check"
+            label="Certidões"
+            to="/certidoes"
+            onNavigate={onNavigate}
+            isCollapsed={isCollapsed}
+          />
+        ) : null}
         <SidebarNavItem
           icon="person"
           label="Meu Perfil"
