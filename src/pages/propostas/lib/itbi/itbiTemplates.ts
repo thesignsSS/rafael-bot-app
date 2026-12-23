@@ -134,6 +134,32 @@ const year: Value = (form) => dateParts(form).year
 
 // ---- Modelos -----------------------------------------------------------------
 
+/**
+ * Parte de cada pessoa quando há mais de uma: o percentual transmitido dividido
+ * igualmente (100% com 2 compradores → 50% cada). Uma pessoa só: em branco.
+ */
+export function sharePercent(form: ItbiForm, list: 'transmitentes' | 'adquirentes'): string {
+  const people = form[list].filter((party) => party.nome || party.cpfCnpj).length
+  const total = Number((form.percentualTransmitido || '100').replace(/[^\d,.]/g, '').replace(',', '.'))
+  if (people < 2 || !Number.isFinite(total) || total <= 0) return ''
+  const share = Math.round((total / people) * 100) / 100
+  return `${String(share).replace('.', ',')}%`
+}
+
+/** Linhas do verso da DTI de Fortaleza: a 1ª pessoa vai na frente, as outras aqui. */
+function versoRows(list: 'transmitentes' | 'adquirentes', rows: Array<[string, string, string, string]>) {
+  const person = (f: ItbiForm, index: number) => (list === 'transmitentes' ? seller(f, index) : buyer(f, index))
+  return rows.flatMap(([cpf, name, email, percent], row) => {
+    const index = row + 1
+    return [
+      { field: cpf, value: (f: ItbiForm) => person(f, index).cpfCnpj },
+      { field: name, value: (f: ItbiForm) => person(f, index).nome },
+      { field: email, value: (f: ItbiForm) => person(f, index).email.toUpperCase() },
+      { field: percent, value: (f: ItbiForm) => (person(f, index).nome || person(f, index).cpfCnpj ? sharePercent(f, list) : '') },
+    ]
+  })
+}
+
 const FORTALEZA: ItbiTemplate = {
   id: 'fortaleza',
   label: 'Fortaleza — Declaração de Transmissão Imobiliária (DTI)',
@@ -162,29 +188,22 @@ const FORTALEZA: ItbiTemplate = {
     { field: 'Valor não financiado', value: (f) => money(f.valores.naoFinanciado) },
     { field: 'Valor financiado SFH', value: (f) => money(f.valores.financiado) },
     { field: 'VALOR TOTAL DECLARADO', value: (f) => money(f.valores.compraVenda) },
-    { field: 'Texto8', value: (f) => buyer(f).nome },
-    { field: 'Telefone para contato', value: (f) => buyer(f).telefone },
-    { field: 'CPF', value: (f) => buyer(f).cpfCnpj },
-    { field: 'RG', value: (f) => documentNumber(buyer(f)) },
-    { field: 'Data de emissão', value: (f) => buyer(f).documentoData },
-    { field: 'Órgão expedidor', value: (f) => documentIssuer(buyer(f)) },
-    { field: 'UF', value: (f) => buyer(f).documentoUf },
+    // "Adquirente ou responsável autorizado pelas informações": fica em branco
+    // (quem assina preenche à mão).
     { field: 'de', value: day },
     { field: 'de_2', value: month },
     { field: 'undefined', value: year },
-    // Verso: demais transmitentes e adquirentes.
-    { field: 'Texto9', value: (f) => seller(f, 1).cpfCnpj },
-    { field: 'NomeRazão Social', value: (f) => seller(f, 1).nome },
-    { field: 'Email', value: (f) => seller(f, 1).email.toUpperCase() },
-    { field: 'CPFCNPJ_2', value: (f) => seller(f, 2).cpfCnpj },
-    { field: 'NomeRazão Social_2', value: (f) => seller(f, 2).nome },
-    { field: 'Email_2', value: (f) => seller(f, 2).email.toUpperCase() },
-    { field: 'Texto10', value: (f) => buyer(f, 1).cpfCnpj },
-    { field: 'NomeRazão Social_4', value: (f) => buyer(f, 1).nome },
-    { field: 'Email_4', value: (f) => buyer(f, 1).email.toUpperCase() },
-    { field: 'CPFCNPJ_4', value: (f) => buyer(f, 2).cpfCnpj },
-    { field: 'NomeRazão Social_5', value: (f) => buyer(f, 2).nome },
-    { field: 'Email_5', value: (f) => buyer(f, 2).email.toUpperCase() },
+    // Verso: demais transmitentes e adquirentes (até 3 de cada), com a parte de cada um.
+    ...versoRows('transmitentes', [
+      ['Texto9', 'NomeRazão Social', 'Email', 'fill_2'],
+      ['CPFCNPJ_2', 'NomeRazão Social_2', 'Email_2', 'fill_6'],
+      ['CPFCNPJ_3', 'NomeRazão Social_3', 'Email_3', 'fill_7'],
+    ]),
+    ...versoRows('adquirentes', [
+      ['Texto10', 'NomeRazão Social_4', 'Email_4', 'fill_3'],
+      ['CPFCNPJ_4', 'NomeRazão Social_5', 'Email_5', 'fill_8'],
+      ['CPFCNPJ_5', 'NomeRazão Social_6', 'Email_6', 'fill_9'],
+    ]),
   ],
 }
 
