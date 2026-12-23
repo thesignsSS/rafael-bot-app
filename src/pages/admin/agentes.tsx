@@ -14,13 +14,12 @@ import {
   onBreak,
   refillCoffee,
   startCoffeeBreak,
-  renderOffice,
   step,
-  VIEW_HEIGHT,
-  VIEW_WIDTH,
   type AgentId,
   type AgentTarget,
 } from './lib/isoOffice'
+import { OfficePixel } from './lib/officePixel'
+import { loadSalaAtlas } from './lib/salaAtlas'
 
 /**
  * Sala dos agentes: escritório isométrico com os agentes da Effectus
@@ -31,24 +30,7 @@ import {
  */
 
 const POLL_MS = 5000
-const MIN_ZOOM = 1
-const MAX_ZOOM = 4
 const ZOOM_STEP = 1.4
-
-type View = { zoom: number; cx: number; cy: number }
-const FULL_VIEW: View = { zoom: 1, cx: VIEW_WIDTH / 2, cy: VIEW_HEIGHT / 2 }
-
-/** Mantém o pedaço visível dentro do escritório. */
-function clampView(view: View): View {
-  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom))
-  const halfW = VIEW_WIDTH / zoom / 2
-  const halfH = VIEW_HEIGHT / zoom / 2
-  return {
-    zoom,
-    cx: Math.min(VIEW_WIDTH - halfW, Math.max(halfW, view.cx)),
-    cy: Math.min(VIEW_HEIGHT - halfH, Math.max(halfH, view.cy)),
-  }
-}
 const FLASH_MS = 5000
 const PAPER_MS = 15_000
 /** Sem trabalho por esse tempo, quem está parado vai para a roda de café da copa. */
@@ -209,10 +191,11 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
   const { currentUserProfile } = useAuth()
   const [activity, setActivity] = useState<AgentActivity | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [view, setView] = useState<View>(FULL_VIEW)
-  const svgRef = useRef<SVGSVGElement | null>(null)
-  const drag = useRef<{ x: number; y: number; view: View } | null>(null)
-  const sceneRef = useRef<SVGGElement | null>(null)
+  const [zoom, setZoom] = useState(1)
+  const [maxZoom, setMaxZoom] = useState(4)
+  const [noArt, setNoArt] = useState(false)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const officeRef = useRef<OfficePixel | null>(null)
   const sims = useRef(createSims())
   const targets = useRef<Record<AgentId, AgentTarget>>({
     leitora: { mood: 'idle', task: 'carregando…', flash: null },
@@ -315,11 +298,13 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
     }
   }, [])
 
-  // Animação: um quadro por vez, direto no SVG (sem re-render do React).
+  // Escritório em pixel art (desenhos baixados do Supabase) e a animação, um quadro
+  // por vez, direto no canvas (sem re-render do React).
   useEffect(() => {
     let frame = 0
     let last = performance.now()
     let time = 0
+    let alive = true
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
     const draw = (now: number) => {
@@ -327,19 +312,36 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
       last = now
       time += reduced ? 0 : dt
       if (ready.current) step(sims.current, targets.current, reduced ? 1 : dt)
-      if (sceneRef.current) {
-        sceneRef.current.innerHTML = renderOffice(sims.current, targets.current, papers.current, time)
-      }
+      officeRef.current?.render(sims.current, targets.current, papers.current, time)
       frame = requestAnimationFrame(draw)
     }
 
-    frame = requestAnimationFrame(draw)
+    void loadSalaAtlas()
+      .then((atlas) => {
+        if (!alive || !containerRef.current) return
+        const office = new OfficePixel(containerRef.current, atlas, { wheelNeedsCtrl: !standalone })
+        office.onZoomChange = (value) => {
+          setZoom(value)
+          setMaxZoom(office.maxZoom)
+        }
+        setZoom(office.zoom)
+        setMaxZoom(office.maxZoom)
+        officeRef.current = office
+        frame = requestAnimationFrame(draw)
+      })
+      .catch(() => {
+        if (alive) setNoArt(true)
+      })
+
     const pending = timers.current
     return () => {
+      alive = false
       cancelAnimationFrame(frame)
+      officeRef.current?.dispose()
+      officeRef.current = null
       pending.forEach((id) => window.clearTimeout(id))
     }
-  }, [])
+  }, [standalone])
 
   useEffect(() => {
     const userId = currentUserProfile?.id
@@ -472,105 +474,36 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
     { label: 'Alertas de segurança', value: activity?.security?.open ?? 0, tone: 'text-slate-600' },
   ]
 
-  /** Ponto do escritório sob o mouse (coordenadas do desenho). */
-  const pointAt = (clientX: number, clientY: number, current: View) => {
-    const rect = svgRef.current?.getBoundingClientRect()
-    if (!rect || rect.width === 0) return { x: current.cx, y: current.cy }
-    const scale = Math.max(VIEW_WIDTH / current.zoom / rect.width, VIEW_HEIGHT / current.zoom / rect.height)
-    return {
-      x: current.cx + (clientX - (rect.left + rect.width / 2)) * scale,
-      y: current.cy + (clientY - (rect.top + rect.height / 2)) * scale,
-    }
-  }
-
-  const zoomBy = (factor: number, at?: { x: number; y: number }) => {
-    setView((current) => {
-      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * factor))
-      if (!at) return clampView({ ...current, zoom })
-      // Aproxima mantendo o ponto do mouse no mesmo lugar da tela.
-      const ratio = current.zoom / zoom
-      return clampView({ zoom, cx: at.x + (current.cx - at.x) * ratio, cy: at.y + (current.cy - at.y) * ratio })
-    })
-  }
-
-  // Rodinha do mouse: na aba separada, sempre; na página, só com Ctrl (para não travar a rolagem).
-  useEffect(() => {
-    const svg = svgRef.current
-    if (!svg) return
-    const onWheel = (event: WheelEvent) => {
-      if (!standalone && !event.ctrlKey) return
-      event.preventDefault()
-      const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15
-      setView((current) => {
-        const at = pointAt(event.clientX, event.clientY, current)
-        const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * factor))
-        const ratio = current.zoom / zoom
-        return clampView({ zoom, cx: at.x + (current.cx - at.x) * ratio, cy: at.y + (current.cy - at.y) * ratio })
-      })
-    }
-    svg.addEventListener('wheel', onWheel, { passive: false })
-    return () => svg.removeEventListener('wheel', onWheel)
-  }, [standalone])
-
-  const viewW = VIEW_WIDTH / view.zoom
-  const viewH = VIEW_HEIGHT / view.zoom
-  const zoomed = view.zoom > 1.001
+  const zoomed = zoom > 1.001
   const zoomButton =
     'flex h-9 min-w-9 items-center justify-center rounded-full border border-white/15 bg-[#232326]/90 px-3 text-body-md font-semibold text-[#F1EFE8] hover:bg-[#33333a] disabled:opacity-40'
 
   const scene = (
     <div className="relative h-full">
-      <svg
-        ref={svgRef}
-        viewBox={`${(view.cx - viewW / 2).toFixed(1)} ${(view.cy - viewH / 2).toFixed(1)} ${viewW.toFixed(1)} ${viewH.toFixed(1)}`}
-        className={`${standalone ? 'block h-full max-h-full w-full' : 'block h-auto w-full'} touch-none select-none ${
-          zoomed ? 'cursor-grab active:cursor-grabbing' : ''
-        }`}
-        preserveAspectRatio="xMidYMid meet"
+      <div
+        ref={containerRef}
+        className={`${standalone ? 'h-full' : 'aspect-[960/580]'} relative w-full overflow-hidden rounded-2xl ${zoomed ? 'cursor-grab' : ''}`}
         role="img"
-        aria-label="Escritório isométrico com os agentes da Effectus trabalhando"
-        onDoubleClick={(event) => zoomBy(ZOOM_STEP, pointAt(event.clientX, event.clientY, view))}
-        onPointerDown={(event) => {
-          if (!zoomed) return
-          drag.current = { x: event.clientX, y: event.clientY, view }
-          event.currentTarget.setPointerCapture(event.pointerId)
-        }}
-        onPointerMove={(event) => {
-          const start = drag.current
-          const rect = svgRef.current?.getBoundingClientRect()
-          if (!start || !rect || rect.width === 0) return
-          const scale = Math.max(VIEW_WIDTH / start.view.zoom / rect.width, VIEW_HEIGHT / start.view.zoom / rect.height)
-          setView(
-            clampView({
-              ...start.view,
-              cx: start.view.cx - (event.clientX - start.x) * scale,
-              cy: start.view.cy - (event.clientY - start.y) * scale,
-            }),
-          )
-        }}
-        onPointerUp={() => {
-          drag.current = null
-        }}
-        onPointerCancel={() => {
-          drag.current = null
-        }}
+        aria-label="Escritório em pixel art com os agentes da Effectus trabalhando"
       >
-        <g ref={sceneRef} />
-      </svg>
-      <div className="absolute bottom-2 left-2 flex items-center gap-1.5">
-        <button type="button" className={zoomButton} onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={!zoomed} aria-label="Afastar">
+        {noArt ? (
+          <p className="p-6 text-body-md text-[#F1EFE8]">Não foi possível carregar os desenhos da sala dos agentes.</p>
+        ) : null}
+      </div>
+      <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
+        <button type="button" className={zoomButton} onClick={() => officeRef.current?.zoomBy(1 / ZOOM_STEP)} disabled={!zoomed} aria-label="Afastar">
           −
         </button>
         <button
           type="button"
           className={zoomButton}
-          onClick={() => zoomBy(ZOOM_STEP)}
-          disabled={view.zoom >= MAX_ZOOM - 0.001}
+          onClick={() => officeRef.current?.zoomBy(ZOOM_STEP)}
+          disabled={zoom >= maxZoom - 0.001}
           aria-label="Aproximar"
         >
           +
         </button>
-        <button type="button" className={`${zoomButton} text-body-sm`} onClick={() => setView(FULL_VIEW)} disabled={!zoomed}>
+        <button type="button" className={`${zoomButton} text-body-sm`} onClick={() => officeRef.current?.reset()} disabled={!zoomed}>
           Ver tudo
         </button>
       </div>
