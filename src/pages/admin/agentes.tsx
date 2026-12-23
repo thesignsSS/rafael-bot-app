@@ -351,6 +351,8 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
     }
 
     const say = (agent: AgentId, text: string) => {
+      // Sem etiqueta em cima das pessoas: o aviso vai para o chat da sala (e para o log).
+      copaChat.current = [...copaChat.current.slice(-19), { who: agent, text, at: Date.now() }]
       targets.current[agent].flash = text
       later(FLASH_MS, () => {
         if (targets.current[agent].flash === text) targets.current[agent].flash = null
