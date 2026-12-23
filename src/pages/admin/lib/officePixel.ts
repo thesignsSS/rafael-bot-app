@@ -2,17 +2,12 @@ import {
   AGENTS,
   DEPTH,
   ROOMS,
-  TAG_HEIGHT,
   WIDTH,
   distance,
-  layoutTags,
   seatOf,
-  tagText,
   type AgentId,
   type AgentSim,
   type AgentTarget,
-  type Mood,
-  type TagBox,
 } from './isoOffice'
 import type { SalaAtlas } from './salaAtlas'
 
@@ -44,13 +39,6 @@ const TERMINAL_BG = '#0c120d'
 const BACKGROUND = '#262b40'
 const MONO = `'Courier New', ui-monospace, monospace`
 
-const MOOD_LABEL: Record<Mood, string> = {
-  working: 'TRABALHANDO',
-  idle: 'NA COPA',
-  off: 'DESLIGADO',
-  error: 'COM PROBLEMA',
-}
-
 const SHORT_NAMES: Record<AgentId, string> = {
   leitora: 'Leitora',
   robo: 'Robô',
@@ -63,6 +51,8 @@ const SHORT_NAMES: Record<AgentId, string> = {
 
 /** Uma fala do papo da copa, para a caixa de chat (at = Date.now()). */
 export type CopaMessage = { who: AgentId; text: string; at: number }
+/** Quantas falas a caixa de chat guarda (com barra de rolagem). */
+const CHAT_LINES = 10
 /** Por quanto tempo aparece o "..." em cima de quem acabou de falar. */
 const SPEAKING_MS = 4_500
 
@@ -148,26 +138,41 @@ function doorOfRoom(x: number) {
  * Plaquinha com o nome da sala, de frente para quem olha (ao longo de u, por
  * isso inclinada meio pixel para baixo a cada pixel para o lado).
  */
-function drawPlaque(ctx: CanvasRenderingContext2D, name: string, u: number, v: number, lift: number, slope: 0.5 | -0.5) {
+function drawPlaque(
+  ctx: CanvasRenderingContext2D,
+  name: string,
+  u: number,
+  v: number,
+  lift: number,
+  slope: 0.5 | -0.5,
+  align: 'center' | 'right' = 'center',
+) {
   const [x, y] = iso(u, v, lift)
   ctx.save()
   ctx.translate(Math.round(x), Math.round(y))
   ctx.transform(1, slope, 0, 1, 0, 0)
   ctx.font = `bold 8px ${MONO}`
-  const width = Math.ceil(ctx.measureText(name).width) + 10
-  const left = -Math.round(width / 2)
+  // Nome comprido em duas linhas, para a placa caber ao lado da porta.
+  const words = name.split(' ')
+  const split = name.length > 12 && words.length > 1 ? Math.ceil(words.length / 2) : words.length
+  const lines = split < words.length ? [words.slice(0, split).join(' '), words.slice(split).join(' ')] : [name]
+  const width = Math.ceil(Math.max(...lines.map((line) => ctx.measureText(line).width))) + 10
+  const height = lines.length * 9 + 2
+  // 'right': a ponta direita da placa fica em u (antes do vão da porta).
+  const left = align === 'right' ? -width : -Math.round(width / 2)
+  const top = -Math.round(height / 2) - 1
   ctx.fillStyle = 'rgba(20, 22, 35, 0.35)'
-  ctx.fillRect(left + 1, -5, width, 14)
+  ctx.fillRect(left + 1, top + 2, width, height + 3)
   ctx.fillStyle = '#7a4a24'
-  ctx.fillRect(left - 1, -7, width + 2, 15)
+  ctx.fillRect(left - 1, top, width + 2, height + 4)
   ctx.fillStyle = '#1f2a44'
-  ctx.fillRect(left + 1, -5, width - 2, 11)
+  ctx.fillRect(left + 1, top + 2, width - 2, height)
   ctx.fillStyle = '#e8c46a'
-  ctx.fillRect(left + 1, -5, width - 2, 1)
+  ctx.fillRect(left + 1, top + 2, width - 2, 1)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#f6efd6'
-  ctx.fillText(name, 0, 0.5)
+  lines.forEach((line, index) => ctx.fillText(line, left + width / 2, top + 7.5 + index * 9))
   ctx.restore()
 }
 
@@ -262,7 +267,7 @@ function furnitureGroups(): Group[] {
   const plaques = new Map<number, [string, number]>()
   for (const [name, x, y] of ROOMS) {
     const door = y < 1 ? doorOfRoom(x) : undefined
-    if (door !== undefined) plaques.set(door - 1, [name, door - 0.9])
+    if (door !== undefined) plaques.set(door - 1, [name, door - 0.08])
   }
   for (let i = 0; i < WIDTH; i++) {
     groups.push({
@@ -319,7 +324,7 @@ function furnitureGroups(): Group[] {
   }
 
   // Atendimento, falhas e segurança.
-  one('whiteboard-on-stand_sw', 12.4, 6.25)
+  one('whiteboard-on-stand_se', 12.2, 6.45)
   one('cork-board-on-stand_sw', 21.5, 6.25)
   one('server-rack_sw', 23.3, 6.2)
   one('paper-shredder_sw', 17.4, 6.3)
@@ -349,6 +354,10 @@ export class OfficePixel {
   private activity: number[] = []
   private lastSample = -1
   private started = false
+  private readonly chat: { root: HTMLDivElement; body: HTMLDivElement }
+  private chatPos: [number, number] | null = null
+  private chatDrag: { dx: number; dy: number } | null = null
+  private chatKey = ''
   zoom = 1
   onZoomChange: ((zoom: number) => void) | null = null
 
@@ -371,6 +380,7 @@ export class OfficePixel {
     this.overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     this.overlay.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none')
     container.appendChild(this.overlay)
+    this.chat = this.buildChat()
 
     // Fundo pronto num canvas só (chão, paredes, quadros e tapetes).
     const [left] = iso(0, DEPTH)
@@ -420,6 +430,7 @@ export class OfficePixel {
     this.canvas.removeEventListener('pointercancel', this.onPointerUp)
     this.canvas.remove()
     this.overlay.remove()
+    this.chat.root.remove()
   }
 
   /** Área no chão e retângulo na tela de um grupo de desenhos (o 1º manda). */
@@ -493,6 +504,7 @@ export class OfficePixel {
       this.onZoomChange?.(this.zoom)
     }
     this.clampCenter()
+    this.placeChat()
   }
 
   get maxZoom() {
@@ -560,11 +572,6 @@ export class OfficePixel {
   private onPointerUp = () => {
     this.drag = null
     this.canvas.style.cursor = this.zoom > 1.001 ? 'grab' : ''
-  }
-
-  /** Ponto do desenho (px) na tela (px do contêiner). */
-  private toScreen(x: number, y: number): [number, number] {
-    return [(x - this.center[0]) * this.scale + this.width / 2, (y - this.center[1]) * this.scale + this.height / 2]
   }
 
   render(
@@ -650,7 +657,7 @@ export class OfficePixel {
       else {
         item.piece.sprites.forEach((sprite) => this.drawSprite(ctx, sprite))
         item.extra?.forEach((sprite) => this.drawSprite(ctx, sprite))
-        if (item.piece.plaque) drawPlaque(ctx, item.piece.plaque[0], item.piece.plaque[1], 6.09, 44, 0.5)
+        if (item.piece.plaque) drawPlaque(ctx, item.piece.plaque[0], item.piece.plaque[1], 6.09, 42, 0.5, 'right')
         if (item.piece.post) drawPost(ctx, item.piece.post, item.piece.fu + 0.05, item.piece.fv + 0.05)
       }
     }
@@ -680,7 +687,8 @@ export class OfficePixel {
       for (let dot = 0; dot <= dots; dot++) ctx.fillRect(fx - 5 + dot * 4, fy - 5, 2, 2)
     }
 
-    this.overlay.innerHTML = this.overlayMarkup(sims, targets, seated, time) + this.chatBox(chat)
+    this.overlay.innerHTML = this.overlayMarkup(targets, time)
+    this.updateChat(chat)
   }
 
   /**
@@ -787,86 +795,103 @@ export class OfficePixel {
     ctx.globalAlpha = 1
   }
 
-  private overlayMarkup(
-    sims: Record<AgentId, AgentSim>,
-    targets: Record<AgentId, AgentTarget>,
-    seated: Partial<Record<AgentId, number>>,
-    time: number,
-  ) {
-    const ids = Object.keys(AGENTS) as AgentId[]
-    const scale = Math.min(1.25, Math.max(0.75, Math.sqrt(this.scale) * Math.min(1, this.width / 960) * 1.05))
-    const char = 6.05 * scale
-    const height = TAG_HEIGHT * scale
-
-    const titles = ids.map((id) => `${AGENTS[id].name.toUpperCase()}: ${sims[id].onBreak ? 'NO CAFÉ' : MOOD_LABEL[targets[id].mood]}`)
-    const subs = ids.map((id) => tagText(sims[id], targets[id]))
-    const boxes = layoutTags(
-      ids.map((id, index): TagBox => {
-        const [hx, hy] = iso(sims[id].pos[0], sims[id].pos[1], 70 - (seated[id] ?? 0))
-        const [sx, sy] = this.toScreen(hx, hy)
-        const width = Math.max(titles[index].length * char + 16, (subs[index].length + 2) * char * 0.9 + 16)
-        const left = Math.min(Math.max(sx - width / 2, 4), this.width - width - 4)
-        // layoutTags usa a altura padrão; com a escala, a conta de colisão fica igual.
-        return { left: left / scale, top: (sy - height - 8) / scale, width: width / scale, anchorX: sx / scale, anchorY: sy / scale }
-      }),
-    ).map((box) => ({ ...box, left: box.left * scale, top: box.top * scale, width: box.width * scale, anchorX: box.anchorX * scale, anchorY: box.anchorY * scale }))
-
+  /** Sem etiqueta em cima das pessoas: os nomes ficam só no chat; aqui, log e painel. */
+  private overlayMarkup(targets: Record<AgentId, AgentTarget>, time: number) {
     let markup = ''
-
-    ids.forEach((id, index) => {
-      const box = boxes[index]
-      const mood = targets[id].mood
-      const green = mood === 'error' ? '#ff6b6b' : mood === 'working' ? TERMINAL_GREEN : '#a9b3a9'
-      const sub = subs[index]
-      const tagHeight = sub ? height : 18 * scale
-      const top = sub ? box.top : box.top + height - tagHeight
-      const raised = box.top < box.anchorY - height - 8 - 1
-      markup += raised
-        ? `<line x1="${box.anchorX.toFixed(1)}" y1="${(box.top + height).toFixed(1)}" x2="${box.anchorX.toFixed(1)}" y2="${(box.anchorY - 2).toFixed(1)}" stroke="${green}" stroke-width="1" stroke-dasharray="2 2"/>`
-        : `<polygon points="${(box.anchorX - 5).toFixed(1)},${(box.top + height).toFixed(1)} ${(box.anchorX + 5).toFixed(1)},${(box.top + height).toFixed(1)} ${box.anchorX.toFixed(1)},${(box.top + height + 6).toFixed(1)}" fill="${TERMINAL_BG}" stroke="${green}"/>`
-      markup +=
-        `<g transform="translate(${box.left.toFixed(1)} ${top.toFixed(1)})" font-family="${MONO}" font-weight="700">` +
-        `<rect width="${box.width.toFixed(1)}" height="${tagHeight.toFixed(1)}" fill="${TERMINAL_BG}" stroke="${green}" stroke-width="1.5" opacity=".95"/>` +
-        `<text x="${(box.width / 2).toFixed(1)}" y="${(13 * scale).toFixed(1)}" text-anchor="middle" font-size="${(10 * scale).toFixed(1)}" fill="${green}">${escapeXml(titles[index])}</text>` +
-        (sub
-          ? `<text x="${(box.width / 2).toFixed(1)}" y="${(26 * scale).toFixed(1)}" text-anchor="middle" font-size="${(9 * scale).toFixed(1)}" fill="${green}" opacity=".85">(${escapeXml(sub.toUpperCase())})</text>`
-          : '') +
-        `</g>`
-    })
-
     // Log e painel só quando há espaço (no celular, ficam de fora).
     if (this.width >= 720) markup += this.terminal(targets, time) + this.controlPanel(targets, time)
     return markup
   }
 
   /**
-   * Caixa de chat única com o papo da copa (as falas não vão mais nas
-   * etiquetas, para a sala não ficar poluída). Embaixo à direita, acima dos
-   * botões de zoom; no celular, embaixo à esquerda e menor.
+   * Caixa de chat única (as falas não vão nas etiquetas, para a sala não ficar
+   * poluída): janela de verdade por cima da cena, com as últimas falas, barra
+   * de rolagem e arrastável pela barra de título. Começa embaixo à direita,
+   * acima dos botões de zoom (no celular, embaixo à esquerda).
    */
-  private chatBox(chat: CopaMessage[]) {
+  private buildChat() {
+    const root = document.createElement('div')
+    root.style.cssText =
+      `position:absolute;z-index:2;display:flex;flex-direction:column;background:#1a1f27;border:2px solid #5b6478;` +
+      `font:700 9.5px ${MONO};opacity:.96;user-select:none;box-sizing:border-box`
+    const bar = document.createElement('div')
+    bar.style.cssText = 'height:16px;margin:2px;background:#3a4252;display:flex;align-items:center;justify-content:space-between;padding:0 3px 0 6px;cursor:move;touch-action:none'
+    const title = document.createElement('span')
+    title.textContent = 'sala.chat'
+    title.style.cssText = 'color:#dfe6f2;font-size:10px'
+    const buttons = document.createElement('span')
+    buttons.style.cssText = 'display:flex;gap:3px'
+    for (const color of ['#9aa3b2', '#9aa3b2', '#d9534f']) {
+      const square = document.createElement('span')
+      square.style.cssText = `width:11px;height:10px;background:${color};display:block`
+      buttons.appendChild(square)
+    }
+    bar.append(title, buttons)
+    const body = document.createElement('div')
+    body.style.cssText =
+      'flex:1;margin:0 2px 2px;padding:4px 6px;background:' + TERMINAL_BG + ';overflow-y:auto;scrollbar-width:thin;scrollbar-color:#5b6478 ' + TERMINAL_BG + ';line-height:13px'
+    root.append(bar, body)
+    bar.addEventListener('pointerdown', (event) => {
+      const rect = root.getBoundingClientRect()
+      this.chatDrag = { dx: event.clientX - rect.left, dy: event.clientY - rect.top }
+      bar.setPointerCapture(event.pointerId)
+    })
+    bar.addEventListener('pointermove', (event) => {
+      if (!this.chatDrag) return
+      const box = this.container.getBoundingClientRect()
+      this.chatPos = [event.clientX - box.left - this.chatDrag.dx, event.clientY - box.top - this.chatDrag.dy]
+      this.placeChat()
+    })
+    const stop = () => {
+      this.chatDrag = null
+    }
+    bar.addEventListener('pointerup', stop)
+    bar.addEventListener('pointercancel', stop)
+    this.container.appendChild(root)
+    return { root, body }
+  }
+
+  /** Tamanho fixo (6 linhas à vista) e posição dentro da sala. */
+  private placeChat() {
     const wide = this.width >= 720
-    const rows = wide ? 6 : 3
-    const width = wide ? 330 : Math.min(330, this.width - 16)
-    const height = 30 + rows * 13
-    const x = wide ? this.width - width - 8 : 8
-    const y = this.height - height - 50
-    const lines = chat.slice(-rows)
-    const body = lines.length
-      ? lines
-          .map((message, index) => {
-            const name = SHORT_NAMES[message.who]
-            const room = Math.floor((width - 20) / 5.8) - name.length - 2
-            const text = message.text.length > room ? `${message.text.slice(0, room - 1)}…` : message.text
-            const fresh = index === lines.length - 1 && Date.now() - message.at < SPEAKING_MS
-            return (
-              `<text x="10" y="${36 + index * 13}" font-size="9.5" opacity="${fresh ? 1 : 0.8}"><tspan fill="${AGENTS[message.who].color}">${escapeXml(name)}:</tspan>` +
-              `<tspan fill="#e9efe9"> ${escapeXml(text)}</tspan></text>`
-            )
-          })
-          .join('')
-      : `<text x="10" y="36" font-size="9.5" fill="#a9b3a9">ninguém na copa agora...</text>`
-    return retroWindow(x, y, width, height, 'copa.chat', body)
+    const width = Math.min(330, this.width - 16)
+    const height = wide ? 30 + 6 * 13 : 30 + 3 * 13
+    const [x, y] = this.chatPos ?? [wide ? this.width - width - 8 : 8, this.height - height - 50]
+    const left = Math.min(Math.max(0, x), this.width - width)
+    const top = Math.min(Math.max(0, y), this.height - height)
+    if (this.chatPos) this.chatPos = [left, top]
+    Object.assign(this.chat.root.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` })
+  }
+
+  /** Últimas falas (CHAT_LINES); rola sozinho para a mais nova, se ninguém estiver lendo as de cima. */
+  private updateChat(chat: CopaMessage[]) {
+    const last = chat[chat.length - 1]
+    const key = `${chat.length}:${last?.at ?? 0}`
+    if (key === this.chatKey) return
+    this.chatKey = key
+    const body = this.chat.body
+    const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 4
+    body.replaceChildren()
+    const lines = chat.slice(-CHAT_LINES)
+    if (lines.length === 0) {
+      const empty = document.createElement('div')
+      empty.textContent = 'tudo quieto por aqui...'
+      empty.style.color = '#a9b3a9'
+      body.appendChild(empty)
+      return
+    }
+    for (const message of lines) {
+      const row = document.createElement('div')
+      const name = document.createElement('span')
+      name.textContent = `${SHORT_NAMES[message.who]}: `
+      name.style.color = AGENTS[message.who].color
+      const text = document.createElement('span')
+      text.textContent = message.text
+      text.style.color = '#e9efe9'
+      row.append(name, text)
+      body.appendChild(row)
+    }
+    if (atBottom || lines.length <= 1) body.scrollTop = body.scrollHeight
   }
 
   /** Janela de log com o que cada agente está fazendo agora. */
