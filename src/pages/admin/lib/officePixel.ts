@@ -29,7 +29,6 @@ import type { SalaAtlas } from './salaAtlas'
 
 const HALF_W = 40
 const HALF_H = 20
-const PX_PER_METER_UP = 45
 /** Pessoa sentada desce um pouco (a cadeira ou o sofá cobre as pernas). */
 const SEAT_DROP = 9
 /**
@@ -61,6 +60,11 @@ const SHORT_NAMES: Record<AgentId, string> = {
   assistente: 'Assistente',
   seguranca: 'Segurança',
 }
+
+/** Uma fala do papo da copa, para a caixa de chat (at = Date.now()). */
+export type CopaMessage = { who: AgentId; text: string; at: number }
+/** Por quanto tempo aparece o "..." em cima de quem acabou de falar. */
+const SPEAKING_MS = 4_500
 
 /** Centro da mesinha da copa (quem está no café olha para ela). */
 const COPA_TABLE: [number, number] = [7.5, 8.55]
@@ -125,11 +129,65 @@ type Piece = {
   seats?: Array<[number, number]>
   /** Mesa deste agente (recebe os papéis). */
   deskOf?: AgentId
+  /** Plaquinha da sala presa nesta meia-parede: [nome, u do centro]. */
+  plaque?: [string, number]
+  /** Pedestal com o nome da área. */
+  post?: string
 }
 
-type Group = { sprites: Placed[]; seats?: Array<[number, number]>; deskOf?: AgentId }
+type Group = { sprites: Placed[]; seats?: Array<[number, number]>; deskOf?: AgentId; plaque?: [string, number] }
 
 type Person = { id: AgentId; row: number }
+
+/** Salas de cima: porta de cada uma (metro da meia-parede). */
+function doorOfRoom(x: number) {
+  return [...DOOR_CELLS].find((cell) => cell >= x - 3 && cell < x + 3)
+}
+
+/**
+ * Plaquinha com o nome da sala, de frente para quem olha (ao longo de u, por
+ * isso inclinada meio pixel para baixo a cada pixel para o lado).
+ */
+function drawPlaque(ctx: CanvasRenderingContext2D, name: string, u: number, v: number, lift: number, slope: 0.5 | -0.5) {
+  const [x, y] = iso(u, v, lift)
+  ctx.save()
+  ctx.translate(Math.round(x), Math.round(y))
+  ctx.transform(1, slope, 0, 1, 0, 0)
+  ctx.font = `bold 8px ${MONO}`
+  const width = Math.ceil(ctx.measureText(name).width) + 10
+  const left = -Math.round(width / 2)
+  ctx.fillStyle = 'rgba(20, 22, 35, 0.35)'
+  ctx.fillRect(left + 1, -5, width, 14)
+  ctx.fillStyle = '#7a4a24'
+  ctx.fillRect(left - 1, -7, width + 2, 15)
+  ctx.fillStyle = '#1f2a44'
+  ctx.fillRect(left + 1, -5, width - 2, 11)
+  ctx.fillStyle = '#e8c46a'
+  ctx.fillRect(left + 1, -5, width - 2, 1)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#f6efd6'
+  ctx.fillText(name, 0, 0.5)
+  ctx.restore()
+}
+
+/** Plaquinha num pedestal (áreas sem porta), de frente para quem olha. */
+function drawPost(ctx: CanvasRenderingContext2D, name: string, u: number, v: number) {
+  const [x, y] = iso(u, v)
+  ctx.fillStyle = 'rgba(20, 22, 35, 0.3)'
+  ctx.fillRect(Math.round(x) - 5, Math.round(y) - 1, 11, 3)
+  ctx.fillStyle = '#3a3d46'
+  ctx.fillRect(Math.round(x) - 4, Math.round(y) - 2, 9, 3)
+  ctx.fillStyle = '#6b6f7a'
+  ctx.fillRect(Math.round(x), Math.round(y) - 60, 2, 59)
+  drawPlaque(ctx, name, u, v, 64, 0.5)
+}
+
+/** Áreas sem porta: pedestal na entrada (u, v). */
+const POSTS: Record<string, [number, number]> = {
+  ATENDIMENTO: [12.25, 10.55],
+  'FALHAS E SEGURANÇA': [17.3, 10.55],
+}
 
 /** Uma mesa com cadeira, monitores e teclado. */
 function deskSprites(x: number, y: number, withAgent: boolean): { desk: Placed[]; chair: Placed } {
@@ -200,8 +258,17 @@ function furnitureGroups(): Group[] {
   const one = (key: string, u: number, v: number, seats?: Array<[number, number]>) => groups.push({ sprites: [{ key, u, v }], seats })
 
   // Meia-parede entre as salas e a copa, com portas, e as paredes entre as salas.
+  // Plaquinha de cada sala de cima ao lado da porta (presa no metro antes dela).
+  const plaques = new Map<number, [string, number]>()
+  for (const [name, x, y] of ROOMS) {
+    const door = y < 1 ? doorOfRoom(x) : undefined
+    if (door !== undefined) plaques.set(door - 1, [name, door - 0.9])
+  }
   for (let i = 0; i < WIDTH; i++) {
-    one(`office-half-wall-grey-${DOOR_CELLS.has(i) ? 'doorway' : 'plain'}_sw`, i, 5.925)
+    groups.push({
+      sprites: [{ key: `office-half-wall-grey-${DOOR_CELLS.has(i) ? 'doorway' : 'plain'}_sw`, u: i, v: 5.925 }],
+      plaque: plaques.get(i),
+    })
   }
   one('office-half-wall-end_sw', WIDTH, 5.925)
   for (const wall of ROOM_WALLS) {
@@ -317,9 +384,18 @@ export class OfficePixel {
     if (bg) {
       bg.imageSmoothingEnabled = false
       for (const sprite of backgroundSprites()) this.drawSprite(bg, sprite, -this.origin[0], -this.origin[1])
+      // Copa: plaquinha na parede da esquerda, perto da porta.
+      bg.save()
+      bg.translate(-this.origin[0], -this.origin[1])
+      drawPlaque(bg, 'COPA', 0.02, 8.3, 72, -0.5)
+      bg.restore()
     }
 
     this.furniture = furnitureGroups().map((group) => this.piece(group))
+    for (const [name, [u, v]] of Object.entries(POSTS)) {
+      const [x, y] = iso(u, v)
+      this.furniture.push({ fu: u - 0.05, fv: v - 0.05, nu: u + 0.05, nv: v + 0.05, rect: [x - 50, y - 80, 100, 84], sprites: [], post: name })
+    }
     for (const id of Object.keys(AGENTS) as AgentId[]) this.people[id] = { id, row: ROW_NE }
 
     this.resizeObserver = new ResizeObserver(() => this.resize())
@@ -347,7 +423,7 @@ export class OfficePixel {
   }
 
   /** Área no chão e retângulo na tela de um grupo de desenhos (o 1º manda). */
-  private piece({ sprites, seats, deskOf }: Group): Piece {
+  private piece({ sprites, seats, deskOf, plaque }: Group): Piece {
     const main = sprites[0]
     const object = this.atlas.objects[main.key]
     const [left, right] = object?.footprint ?? [100, 100]
@@ -372,6 +448,7 @@ export class OfficePixel {
       sprites,
       seats,
       deskOf,
+      plaque,
     }
   }
 
@@ -490,7 +567,13 @@ export class OfficePixel {
     return [(x - this.center[0]) * this.scale + this.width / 2, (y - this.center[1]) * this.scale + this.height / 2]
   }
 
-  render(sims: Record<AgentId, AgentSim>, targets: Record<AgentId, AgentTarget>, papers: Record<AgentId, number>, time: number) {
+  render(
+    sims: Record<AgentId, AgentSim>,
+    targets: Record<AgentId, AgentTarget>,
+    papers: Record<AgentId, number>,
+    time: number,
+    chat: CopaMessage[] = [],
+  ) {
     const ctx = this.ctx
     const scale = this.scale * this.dpr
     ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -567,6 +650,8 @@ export class OfficePixel {
       else {
         item.piece.sprites.forEach((sprite) => this.drawSprite(ctx, sprite))
         item.extra?.forEach((sprite) => this.drawSprite(ctx, sprite))
+        if (item.piece.plaque) drawPlaque(ctx, item.piece.plaque[0], item.piece.plaque[1], 6.09, 44, 0.5)
+        if (item.piece.post) drawPost(ctx, item.piece.post, item.piece.fu + 0.05, item.piece.fv + 0.05)
       }
     }
 
@@ -583,7 +668,19 @@ export class OfficePixel {
       ctx.fillRect(fx - 1, fy - 7 + bob, 3, 2)
     }
 
-    this.overlay.innerHTML = this.overlayMarkup(sims, targets, seated, time)
+    // Quem acabou de falar na copa ganha um balãozinho com "...".
+    const last = chat[chat.length - 1]
+    if (last && Date.now() - last.at < SPEAKING_MS && sims[last.who].onBreak) {
+      const [fx, fy] = iso(sims[last.who].pos[0], sims[last.who].pos[1], 76)
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(fx - 8, fy - 9, 16, 9)
+      ctx.fillRect(fx - 4, fy, 3, 2)
+      ctx.fillStyle = '#3a4252'
+      const dots = Math.floor(time * 3) % 3
+      for (let dot = 0; dot <= dots; dot++) ctx.fillRect(fx - 5 + dot * 4, fy - 5, 2, 2)
+    }
+
+    this.overlay.innerHTML = this.overlayMarkup(sims, targets, seated, time) + this.chatBox(chat)
   }
 
   /**
@@ -716,17 +813,6 @@ export class OfficePixel {
 
     let markup = ''
 
-    for (const [name, x, y] of ROOMS) {
-      const [px, py] = iso(x, y, 1.05 * PX_PER_METER_UP)
-      const [sx, sy] = this.toScreen(px, py)
-      if (sx < -40 || sy < -20 || sx > this.width + 40 || sy > this.height + 20) continue
-      const width = (name.length * 7 + 18) * scale
-      markup +=
-        `<g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)}) scale(${scale.toFixed(2)})" font-family="${MONO}" font-weight="700">` +
-        `<rect x="${(-width / scale / 2).toFixed(1)}" y="-10" width="${(width / scale).toFixed(1)}" height="18" fill="#1b1f2b" stroke="#5b6478" opacity=".92"/>` +
-        `<text text-anchor="middle" y="3" font-size="10.5" fill="#dfe6f2" letter-spacing="1">${escapeXml(name)}</text></g>`
-    }
-
     ids.forEach((id, index) => {
       const box = boxes[index]
       const mood = targets[id].mood
@@ -751,6 +837,36 @@ export class OfficePixel {
     // Log e painel só quando há espaço (no celular, ficam de fora).
     if (this.width >= 720) markup += this.terminal(targets, time) + this.controlPanel(targets, time)
     return markup
+  }
+
+  /**
+   * Caixa de chat única com o papo da copa (as falas não vão mais nas
+   * etiquetas, para a sala não ficar poluída). Embaixo à direita, acima dos
+   * botões de zoom; no celular, embaixo à esquerda e menor.
+   */
+  private chatBox(chat: CopaMessage[]) {
+    const wide = this.width >= 720
+    const rows = wide ? 6 : 3
+    const width = wide ? 330 : Math.min(330, this.width - 16)
+    const height = 30 + rows * 13
+    const x = wide ? this.width - width - 8 : 8
+    const y = this.height - height - 50
+    const lines = chat.slice(-rows)
+    const body = lines.length
+      ? lines
+          .map((message, index) => {
+            const name = SHORT_NAMES[message.who]
+            const room = Math.floor((width - 20) / 5.8) - name.length - 2
+            const text = message.text.length > room ? `${message.text.slice(0, room - 1)}…` : message.text
+            const fresh = index === lines.length - 1 && Date.now() - message.at < SPEAKING_MS
+            return (
+              `<text x="10" y="${36 + index * 13}" font-size="9.5" opacity="${fresh ? 1 : 0.8}"><tspan fill="${AGENTS[message.who].color}">${escapeXml(name)}:</tspan>` +
+              `<tspan fill="#e9efe9"> ${escapeXml(text)}</tspan></text>`
+            )
+          })
+          .join('')
+      : `<text x="10" y="36" font-size="9.5" fill="#a9b3a9">ninguém na copa agora...</text>`
+    return retroWindow(x, y, width, height, 'copa.chat', body)
   }
 
   /** Janela de log com o que cada agente está fazendo agora. */

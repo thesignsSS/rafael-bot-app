@@ -18,7 +18,7 @@ import {
   type AgentId,
   type AgentTarget,
 } from './lib/isoOffice'
-import { OfficePixel } from './lib/officePixel'
+import { OfficePixel, type CopaMessage } from './lib/officePixel'
 import { loadSalaAtlas } from './lib/salaAtlas'
 
 /**
@@ -196,6 +196,8 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
   const [noArt, setNoArt] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const officeRef = useRef<OfficePixel | null>(null)
+  /** Papo da copa, mostrado na caixa de chat da sala (as últimas falas). */
+  const copaChat = useRef<CopaMessage[]>([])
   const sims = useRef(createSims())
   const targets = useRef<Record<AgentId, AgentTarget>>({
     leitora: { mood: 'idle', task: 'carregando…', flash: null },
@@ -234,13 +236,9 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
     const pending: number[] = []
     const ids = Object.keys(targets.current) as AgentId[]
 
+    // O papo vai para a caixa de chat da sala, não para a etiqueta de cada um.
     const say = (id: AgentId, text: string) => {
-      targets.current[id].flash = text
-      pending.push(
-        window.setTimeout(() => {
-          if (targets.current[id].flash === text) targets.current[id].flash = null
-        }, CHAT_LINE_MS - 300),
-      )
+      copaChat.current = [...copaChat.current.slice(-19), { who: id, text, at: Date.now() }]
     }
 
     const tick = () => {
@@ -312,7 +310,7 @@ export default function AdminAgentesPage({ standalone = false }: AdminAgentesPag
       last = now
       time += reduced ? 0 : dt
       if (ready.current) step(sims.current, targets.current, reduced ? 1 : dt)
-      officeRef.current?.render(sims.current, targets.current, papers.current, time)
+      officeRef.current?.render(sims.current, targets.current, papers.current, time, copaChat.current)
       frame = requestAnimationFrame(draw)
     }
 
