@@ -48,6 +48,7 @@ const EVIDENCE_LABEL: Record<string, string> = {
   robotVersion: 'Versão do robô',
   message: 'Mensagem',
   lastError: 'Erro',
+  sqls: 'SQLs que faltam',
   lastFinishedAt: 'Última busca',
 }
 
@@ -235,7 +236,8 @@ export default function AdminFalhasPage() {
       ) : (
         <ul className="space-y-4">
           {shown.map((item) => {
-            const kindInfo = INCIDENT_KIND_LABEL[item.kind]
+            // Tipo novo do servidor que este site ainda não conhece não pode derrubar a tela.
+            const kindInfo = INCIDENT_KIND_LABEL[item.kind] ?? { label: item.kind, icon: 'error' }
             const evidence = Object.entries(item.evidence ?? {})
               .filter(([key]) => key !== 'jobId' && key !== 'configured' && key !== 'running')
               .map(([key, value]) => [EVIDENCE_LABEL[key] ?? key, evidenceValue(key, value)] as const)
