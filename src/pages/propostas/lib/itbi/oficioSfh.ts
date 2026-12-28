@@ -33,11 +33,18 @@ export function needsOficioSfh(form: Pick<ItbiForm, 'imovel'>) {
   return OFICIO_MUNICIPIOS.includes(plain(form.imovel.cidade))
 }
 
-/** "139.195,55" → 139195.55 (vazio → null). */
+/**
+ * "139.195,55" → 139195.55 (vazio → null). Centavos com ponto também valem:
+ * "200000.00" é duzentos mil, não vinte milhões ("200.000" continua sendo duzentos mil).
+ */
 export function parseBrMoney(value: string): number | null {
   const cleaned = value.replace(/[^\d.,-]/g, '')
   if (!cleaned) return null
-  const number = Number(cleaned.replace(/\./g, '').replace(',', '.'))
+  // Ponto com 1 ou 2 números no fim é separador de centavos; milhar tem sempre 3.
+  const normalized = /\.\d{1,2}$/.test(cleaned)
+    ? cleaned.replace(/[.,](?=.*\.)/g, '')
+    : cleaned.replace(/\./g, '').replace(',', '.')
+  const number = Number(normalized)
   return Number.isFinite(number) ? number : null
 }
 

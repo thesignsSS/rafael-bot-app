@@ -41,6 +41,11 @@ describe('ITBI de Pacajus: 0,5% do financiado + 2% do resto', () => {
     expect(itbi('100.000,00', '120.000,00')).toMatchObject({ financiado: 100000, naoFinanciado: 0, total: 500 })
   })
 
+  it('valor digitado com ponto nos centavos dá o mesmo imposto', () => {
+    expect(itbi('200000.00', '160000.00')).toEqual(itbi('200.000,00', '160.000,00'))
+    expect(plainMoney('200000.00')).toBe('200.000,00')
+  })
+
   it('sem o valor de compra e venda, não calcula', () => {
     expect(itbi('', '160.000,00')).toBeNull()
   })
@@ -51,6 +56,12 @@ describe('valores em reais', () => {
     ['139.195,55', 139195.55],
     ['R$ 1.234.567,89', 1234567.89],
     ['200.000', 200000],
+    ['1.200.000', 1200000],
+    // Centavos com ponto: antes, 200000.00 virava 20 milhões.
+    ['200000.00', 200000],
+    ['139195.5', 139195.5],
+    ['200.000.00', 200000],
+    ['1,234,567.89', 1234567.89],
     ['0,00', 0],
     ['', null],
     ['a definir', null],
