@@ -21,6 +21,14 @@ import {
   type CaixaRegistration,
   type CaixaRobotStatus,
 } from '../../lib/caixaRegistrationApi'
+import {
+  baseIncomeField,
+  EXTRA_INCOME_FIELDS,
+  extraIncomeKey,
+  lastFormalIncome,
+  MAX_FORMAL_INCOMES,
+  removeExtraIncome,
+} from '../../lib/extraIncomes'
 import { CaixaRobotStatusPill, CaixaStatusBadge } from '../CaixaRegistrationBadges'
 import { CaixaConsultPanel } from './CaixaConsultPanel'
 
@@ -32,6 +40,15 @@ const RETRYABLE_STATUSES: CaixaRegistration['status'][] = [
   'failed',
   'blocked',
 ]
+
+type FieldGroup = {
+  title: string
+  fields: string[]
+  /** Número da renda formal extra (2, 3...), que dá para tirar. */
+  income?: number
+  /** Última renda formal: mostra o botão de adicionar outra. */
+  lastFormal?: boolean
+}
 
 const ACTIVE_REFRESH_MS = 15_000
 const IDLE_REFRESH_MS = 60_000
@@ -89,6 +106,8 @@ export function ProposalCaixaRegistrationSection({
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [fieldOptions, setFieldOptions] = useState<CaixaFieldOptions | null>(null)
   const [isDirty, setIsDirty] = useState(false)
+  /** Quantas rendas formais mostrar, contando a que o admin abriu e ainda não preencheu. */
+  const [openIncomes, setOpenIncomes] = useState(1)
   const [activePerson, setActivePerson] = useState(0)
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [screenshotUrl, setScreenshotUrl] = useState<string | null>(null)
@@ -99,6 +118,7 @@ export function ProposalCaixaRegistrationSection({
       const wanted = person ?? current
       const valid = wanted <= (next?.people?.length ?? 0) ? wanted : 0
       setDraft(personData(next, valid))
+      setOpenIncomes(1)
       return valid
     })
     setIsDirty(false)
@@ -115,6 +135,7 @@ export function ProposalCaixaRegistrationSection({
 
     setActivePerson(person)
     setDraft(personData(registration, person))
+    setOpenIncomes(1)
     setIsDirty(false)
   }
 
@@ -260,6 +281,20 @@ export function ProposalCaixaRegistrationSection({
   const personLabels = ['Proponente principal', ...people.map((person) => person.label)]
   const currentPerson = registration?.currentPerson ?? 0
   const missing = new Set(personMissing(registration, activePerson))
+  const formalIncomes = Math.max(openIncomes, lastFormalIncome(draft))
+  const fieldGroups = CAIXA_FIELD_GROUPS.flatMap((group): FieldGroup[] =>
+    group.title === 'Renda formal'
+      ? [
+          { ...group, title: formalIncomes > 1 ? '1ª renda formal' : group.title, lastFormal: formalIncomes === 1 },
+          ...Array.from({ length: formalIncomes - 1 }, (_, index) => ({
+            title: `${index + 2}ª renda formal`,
+            fields: EXTRA_INCOME_FIELDS.map((field) => extraIncomeKey(field, index + 2)),
+            income: index + 2,
+            lastFormal: index + 2 === formalIncomes,
+          })),
+        ]
+      : [group],
+  )
   const extraMissing = personMissing(registration, activePerson).filter(
     (field) => !CAIXA_FIELD_GROUPS.some((group) => group.fields.includes(field)),
   )
@@ -542,14 +577,27 @@ export function ProposalCaixaRegistrationSection({
                 ) : null}
 
                 <div className="mt-4 space-y-6">
-                  {CAIXA_FIELD_GROUPS.map((group) => (
+                  {fieldGroups.map((group) => (
                     <fieldset key={group.title} disabled={!canEdit || busyAction !== null}>
                       <legend className="mb-3 text-label-md font-semibold text-on-surface-variant">
                         {group.title}
+                        {group.income && canEdit ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDraft((current) => removeExtraIncome(current, group.income!))
+                              setOpenIncomes(formalIncomes - 1)
+                              setIsDirty(true)
+                            }}
+                            className="ml-3 text-label-sm font-semibold text-error hover:underline disabled:opacity-50"
+                          >
+                            Tirar esta renda
+                          </button>
+                        ) : null}
                       </legend>
                       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {group.fields.map((field) => {
-                          const choices = caixaOptionsFor(fieldOptions, field, draft)
+                          const choices = caixaOptionsFor(fieldOptions, baseIncomeField(field), draft)
                           const value = (draft[field] ?? '').trim()
                           // Fora da lista da Caixa: o robô escolheria outra opção no CAIXA Aqui.
                           const offList =
@@ -594,13 +642,34 @@ export function ProposalCaixaRegistrationSection({
                                   Fora da lista da Caixa: escolha uma das opções sugeridas
                                 </span>
                               ) : null}
-                              {CAIXA_FIELD_HINTS[field] && canEdit ? (
-                                <span className="text-[11px] text-on-surface-variant">{CAIXA_FIELD_HINTS[field]}</span>
+                              {CAIXA_FIELD_HINTS[baseIncomeField(field)] && canEdit ? (
+                                <span className="text-[11px] text-on-surface-variant">
+                                  {CAIXA_FIELD_HINTS[baseIncomeField(field)]}
+                                </span>
                               ) : null}
                             </label>
                           )
                         })}
                       </div>
+                      {group.lastFormal && canEdit && formalIncomes < MAX_FORMAL_INCOMES ? (
+                        <div className="mt-3 flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenIncomes(formalIncomes + 1)
+                              // Com edição aberta, a atualização automática não fecha a renda nova.
+                              setIsDirty(true)
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-outline px-3 py-2 text-label-md font-semibold text-on-surface transition-all hover:bg-surface-container disabled:opacity-50"
+                          >
+                            <Icon name="add" size={18} />
+                            Adicionar outra renda formal
+                          </button>
+                          <span className="text-[11px] text-on-surface-variant">
+                            Contracheque de outra empresa da mesma pessoa: uma renda para cada fonte pagadora, sem somar
+                          </span>
+                        </div>
+                      ) : null}
                     </fieldset>
                   ))}
                 </div>
