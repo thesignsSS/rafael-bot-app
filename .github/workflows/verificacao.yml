@@ -1,4 +1,4 @@
-# Confere cada mudança antes do merge: lint, tipos e montagem do site.
+# Confere cada mudança antes do merge: lint, testes, tipos e montagem do site.
 # Não publica nada e não usa segredos.
 name: Verificação
 
@@ -25,6 +25,8 @@ jobs:
         include:
           - nome: lint
             comando: npm run lint
+          - nome: testes
+            comando: npm test
           # O build já confere os tipos (tsc -b) antes de montar o site.
           - nome: tipos e build
             comando: npm run build

@@ -23,120 +23,30 @@ import {
   isIncomeValidationFilling,
   requestIncomeValidationPrefill,
 } from '../../lib/caixaRegistrationApi'
+import {
+  PRODUCT_OPTIONS,
+  DEFAULT_SEGURIDADE_DETAILS,
+  INCOME_TYPE_OPTIONS,
+  COMMON_DOCUMENT_FIELDS,
+  formatCurrencyInput,
+  type DocumentFieldConfig,
+  type SavedIncomeValidationDocument,
+  type DocumentFieldFiles,
+  type SavedIncomeValidationData,
+  incomeSpecificFieldsFor,
+  resolveIncomeValidationProducts,
+  isProposalReferenceDocument,
+  normalizeDocumentFiles,
+} from '../../lib/incomeValidation'
 import { DASHBOARD_HEADER_FEEDBACK_EVENT } from '../../../../lib/dashboard-header-feedback'
 import { ProposalDocumentPreviewModal } from './ProposalDocumentPreviewModal'
 import { IncomeValidationChecks } from './IncomeValidationChecks'
-
-const PRODUCT_OPTIONS = [
-  'Conta',
-  'Cartão',
-  'Portabilidade de salário',
-  'Seguridade',
-  'Open finance',
-  'Cadastramento de chave Pix',
-  'Investimento',
-  'Outro',
-] as const
-
-/** Produtos já marcados numa validação nova (o usuário pode mudar). */
-const DEFAULT_PRODUCTS: Array<(typeof PRODUCT_OPTIONS)[number]> = [
-  'Conta',
-  'Cartão',
-  'Seguridade',
-  'Cadastramento de chave Pix',
-]
-/** Detalhes da seguridade numa validação nova. */
-const DEFAULT_SEGURIDADE_DETAILS = 'RD 720,00'
-
-const INCOME_TYPE_OPTIONS = [
-  'Renda formal',
-  'Renda informal',
-  'Renda mista',
-] as const
-
-const COMMON_DOCUMENT_FIELDS = [
-  {
-    id: 'registration_form',
-    label: 'Ficha cadastro',
-    instructions: 'Anexe a ficha cadastro com ocupação e telefones atualizados.',
-  },
-  {
-    id: 'simulation_document',
-    label: 'Simulação',
-    instructions: 'Anexe a simulação correspondente à proposta.',
-  },
-  {
-    id: 'identity_document',
-    label: 'Documento de identidade do(s) cliente(s)',
-    instructions: 'Anexe os documentos de identidade de todos os clientes envolvidos.',
-  },
-] as const
-
-const FORMAL_INCOME_DOCUMENT_FIELDS = [
-  {
-    id: 'formal_income_document',
-    label: 'Documento de renda formal',
-    instructions:
-      'Anexe contracheque, IRPF original e retificadoras, comprovantes de DARFs e demais comprovantes formais, quando houver.',
-  },
-  {
-    id: 'formal_income_proof_document',
-    label: 'Comprovação de renda',
-    instructions:
-      'Anexe extratos dos últimos 6 meses de todas as contas correntes e outros documentos que comprovem renda, como notas fiscais e contratos de prestação de serviços.',
-    optional: true,
-  },
-] as const
-
-const INFORMAL_INCOME_DOCUMENT_FIELDS = [
-  {
-    id: 'informal_income_document',
-    label: 'Documento de comprovação de renda informal',
-    instructions:
-      'Anexe extratos dos últimos 6 meses de todas as contas correntes e outros documentos que comprovem renda, como notas fiscais e contratos de prestação de serviços.',
-  },
-] as const
-
-const PJ_DOCUMENT_FIELDS = [
-  {
-    id: 'pj_income_document',
-    label: 'Documentos para renda oriunda de PJ',
-    instructions:
-      'Anexe contrato social e alterações, extratos da conta PJ, IRPJ, PGDAS ou ECF.',
-    optional: true,
-  },
-] as const
-
-const PROFESSIONAL_DOCUMENT_FIELDS = [
-  {
-    id: 'professional_registry_document',
-    label: 'Registro no conselho de classe',
-    instructions:
-      'Anexe o comprovante de registro no respectivo conselho de classe, se o cliente possuir.',
-    optional: true,
-  },
-] as const
 
 const INCOME_VALIDATION_FORM_DATA_KEY = 'validacao_renda'
 const TEST_EMAIL_TO = 'ag4551ce02@caixa.gov.br'
 
 function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
-}
-
-function formatCurrencyInput(value: string) {
-  const digits = value.replace(/\D/g, '')
-
-  if (!digits) {
-    return ''
-  }
-
-  const amount = Number(digits) / 100
-
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(amount)
 }
 
 type ProposalIncomeValidationFormProps = {
@@ -147,21 +57,6 @@ type ProposalIncomeValidationFormProps = {
   onPersistedFormDataChange?: (formData: Record<string, unknown>) => void
   /** Proposta lida de novo do servidor (enquanto ele preenche a validação). */
   onProposalRefreshed?: (proposal: ProposalDetail) => void
-}
-
-type DocumentFieldConfig = {
-  id: string
-  label: string
-  instructions: string
-  optional?: boolean
-}
-
-type SavedIncomeValidationDocument = {
-  id?: string
-  name: string
-  sizeBytes?: number
-  source?: 'income_validation' | 'proposal' | 'proposal_reference' | 'proposal_copy'
-  sourceProposalDocumentId?: string
 }
 
 type EmailAttachment =
@@ -180,68 +75,10 @@ type EmailAttachment =
       base64Content: string
     }
 
-type DocumentFieldFiles = Record<string, SavedIncomeValidationDocument[]>
-
-type SavedIncomeValidationData = {
-  products?: string[]
-  seguridadeDetails?: string
-  propertyValidationType?: 'Individual' | 'Na Planta'
-  propertyValue?: string
-  downPaymentValue?: string
-  financedAmountValue?: string
-  financingInstallmentValue?: string
-  builderInstallmentValue?: string
-  postSignatureValue?: string
-  activityDescription?: string
-  incomeType?: (typeof INCOME_TYPE_OPTIONS)[number]
-  documentsByField?: DocumentFieldFiles
-  finalized?: boolean
-  /** O sistema já preencheu sozinho (tipo de renda e documentos) uma vez. */
-  autoFilled?: boolean
-  /** Resumo do último preenchimento automático (gravado pelo servidor). */
-  autoFillNote?: string
-}
-
-/** Espaços de documento de cada tipo de renda. */
-function incomeSpecificFieldsFor(
-  incomeType: (typeof INCOME_TYPE_OPTIONS)[number],
-): DocumentFieldConfig[] {
-  return incomeType === 'Renda formal'
-    ? [...FORMAL_INCOME_DOCUMENT_FIELDS]
-    : incomeType === 'Renda informal'
-    ? [...INFORMAL_INCOME_DOCUMENT_FIELDS, ...PJ_DOCUMENT_FIELDS, ...PROFESSIONAL_DOCUMENT_FIELDS]
-    : [
-        ...FORMAL_INCOME_DOCUMENT_FIELDS,
-        ...INFORMAL_INCOME_DOCUMENT_FIELDS,
-        ...PJ_DOCUMENT_FIELDS,
-        ...PROFESSIONAL_DOCUMENT_FIELDS,
-      ]
-}
-
 function isSavedIncomeValidationData(
   value: unknown,
 ): value is SavedIncomeValidationData {
   return typeof value === 'object' && value !== null
-}
-
-function resolveIncomeValidationProducts(
-  savedIncomeValidationData: SavedIncomeValidationData | null,
-) {
-  if (
-    Array.isArray(savedIncomeValidationData?.products) &&
-    savedIncomeValidationData.products.length > 0
-  ) {
-    const filteredProducts = savedIncomeValidationData.products.filter(
-      (item): item is (typeof PRODUCT_OPTIONS)[number] =>
-        PRODUCT_OPTIONS.includes(item as (typeof PRODUCT_OPTIONS)[number]),
-    )
-
-    if (filteredProducts.length > 0) {
-      return filteredProducts
-    }
-  }
-
-  return [...DEFAULT_PRODUCTS]
 }
 
 function formatEmailProducts(products: Array<(typeof PRODUCT_OPTIONS)[number]>) {
@@ -276,10 +113,6 @@ function buildInitialEmailAttachments(
       name: document.name,
       sizeBytes: document.sizeBytes,
     }))
-}
-
-function isProposalReferenceDocument(document: SavedIncomeValidationDocument) {
-  return document.source === 'proposal' || document.source === 'proposal_reference'
 }
 
 function isValidationOwnedDocument(document: SavedIncomeValidationDocument) {
@@ -317,48 +150,6 @@ function resolveReusableDocumentFileName(document: ProposalDetail['documents'][n
   }
 
   return document.filename
-}
-
-function normalizeDocumentFiles(
-  documentsByField: DocumentFieldFiles | undefined,
-  proposal: ProposalDetail,
-): DocumentFieldFiles {
-  if (!documentsByField) {
-    return {}
-  }
-
-  const proposalDocumentIds = new Set(proposal.documents.map((document) => document.id))
-  const incomeValidationDocumentIds = new Set(
-    proposal.incomeValidationDocuments.map((document) => document.id),
-  )
-
-  return Object.fromEntries(
-    Object.entries(documentsByField).map(([fieldId, documents]) => [
-      fieldId,
-      documents.map((document) => {
-        if (!document.id) {
-          return document
-        }
-
-        if (incomeValidationDocumentIds.has(document.id)) {
-          return {
-            ...document,
-            source: document.source === 'proposal_copy' ? 'proposal_copy' : 'income_validation',
-          }
-        }
-
-        if (proposalDocumentIds.has(document.id)) {
-          return {
-            ...document,
-            source: 'proposal_reference',
-            sourceProposalDocumentId: document.sourceProposalDocumentId ?? document.id,
-          }
-        }
-
-        return document
-      }),
-    ]),
-  )
 }
 
 async function fileToEmailAttachment(file: File): Promise<EmailAttachment> {
