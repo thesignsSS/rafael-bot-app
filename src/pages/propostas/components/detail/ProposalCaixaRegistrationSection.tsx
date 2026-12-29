@@ -21,6 +21,7 @@ import {
   type CaixaRegistration,
   type CaixaRobotStatus,
 } from '../../lib/caixaRegistrationApi'
+import { summarizeMissing } from '../../lib/caixaMissing'
 import {
   baseIncomeField,
   EXTRA_INCOME_FIELDS,
@@ -280,7 +281,10 @@ export function ProposalCaixaRegistrationSection({
   const people = registration?.people ?? []
   const personLabels = ['Proponente principal', ...people.map((person) => person.label)]
   const currentPerson = registration?.currentPerson ?? 0
-  const missing = new Set(personMissing(registration, activePerson))
+  const missing = summarizeMissing(
+    personMissing(registration, activePerson),
+    CAIXA_FIELD_GROUPS.flatMap((group) => group.fields),
+  )
   const formalIncomes = Math.max(openIncomes, lastFormalIncome(draft))
   const fieldGroups = CAIXA_FIELD_GROUPS.flatMap((group): FieldGroup[] =>
     group.title === 'Renda formal'
@@ -294,9 +298,6 @@ export function ProposalCaixaRegistrationSection({
           })),
         ]
       : [group],
-  )
-  const extraMissing = personMissing(registration, activePerson).filter(
-    (field) => !CAIXA_FIELD_GROUPS.some((group) => group.fields.includes(field)),
   )
   const missingOthers = personLabels.filter(
     (_, index) => index !== activePerson && personMissing(registration, index).length > 0,
@@ -428,17 +429,26 @@ export function ProposalCaixaRegistrationSection({
                 </div>
               ) : null}
 
-              {missing.size > 0 ? (
+              {missing.title ? (
                 <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-body-md text-on-surface">
                   <p className="font-semibold">
-                    Faltam {missing.size} campo{missing.size === 1 ? '' : 's'} para o robô cadastrar
+                    {missing.title} para o robô cadastrar
                     {people.length > 0 ? ` (${personLabels[activePerson]})` : ''}
                   </p>
                   <p className="mt-1 text-body-sm text-on-surface-variant">
                     Complete os campos destacados abaixo (ou anexe o documento que falta na proposta e
                     use "Ler documentos de novo").
-                    {extraMissing.length > 0 ? ` Também: ${extraMissing.join(', ')}.` : ''}
                   </p>
+                  {missing.notes.length > 0 ? (
+                    <>
+                      <p className="mt-2 text-body-sm font-semibold">Conferir:</p>
+                      <ul className="list-disc pl-5 text-body-sm text-on-surface-variant">
+                        {missing.notes.map((note) => (
+                          <li key={note}>{note.replace(/^Conferir: /, '')}</li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -608,16 +618,15 @@ export function ProposalCaixaRegistrationSection({
                             !choices.some((option) => option === value.toUpperCase())
                           const listId = choices.length > 0 ? `caixa-opcoes-${field.replace(/[^A-Za-z0-9]+/g, '-')}` : undefined
                           const isMissing =
-                            missing.has(field) ||
-                            offList ||
-                            (field === 'Estado Civil' && missing.has('Estado Civil (regime de bens)')) ||
-                            (field === 'Alertas do Cadastro' && [...missing].some((item) => item.startsWith('Conferir:')))
+                            missing.fields.has(field) || offList
 
                           return (
                             <label key={field} className="flex flex-col gap-1">
                               <span className="text-label-sm font-medium text-on-surface-variant">
                                 {field}
-                                {isMissing ? <span className="ml-1 text-amber-600">• falta</span> : null}
+                                {isMissing ? (
+                                  <span className="ml-1 text-amber-600">• {value ? 'conferir' : 'falta'}</span>
+                                ) : null}
                               </span>
                               <input
                                 list={listId}
