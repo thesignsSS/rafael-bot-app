@@ -3,6 +3,14 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '../../contexts/auth-context'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
+import { PendingReasonModal } from '../propostas/components/detail/PendingReasonModal'
+import { invalidateProposalsListCache } from '../propostas/hooks/useProposalsList'
+import { updateProposalStatus } from '../propostas/lib/proposalsApi'
+import {
+  getProposalStatusLabel,
+  normalizeProposalStatus,
+  type ProposalStatus,
+} from '../propostas/types/proposal-status'
 import { ControleCell } from './ControleCell'
 import { ControleImportModal } from './ControleImportModal'
 import {
@@ -49,10 +57,14 @@ export default function ControlePage() {
   const [isLoading, setIsLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
+  const [stage, setStage] = useState('')
   const [broker, setBroker] = useState('')
   const [onlyDeadlines, setOnlyDeadlines] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
   const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [pendingRow, setPendingRow] = useState<ControlRow | null>(null)
+  const [pendingReason, setPendingReason] = useState('')
+  const [isSavingPending, setIsSavingPending] = useState(false)
   const lastLoad = useRef(0)
 
   useDocumentTitle('Controle | Effectus')
@@ -78,14 +90,14 @@ export default function ControlePage() {
     void load()
   }, [load])
 
-  const statusKey = kind === 'clients' ? 'status' : 'situacao'
   const rows = useMemo(() => list?.rows ?? [], [list])
   const options = (key: string) =>
     [...new Set(rows.map((row) => String(row.values[key] ?? '')).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
   const shown = rows.filter(
     (row) =>
       matchesSearch(row, search) &&
-      (!status || row.values[statusKey] === status) &&
+      (!status || row.values.status === status) &&
+      (!stage || row.values.etapa === stage) &&
       (!broker || row.values.corretor === broker) &&
       (kind !== 'used' || !onlyDeadlines || hasDeadline(row, today)),
   )
@@ -95,6 +107,7 @@ export default function ControlePage() {
     setKind(nextKind)
     setMonth(nextMonth)
     setStatus('')
+    setStage('')
     setBroker('')
     setOnlyDeadlines(false)
   }
@@ -106,7 +119,50 @@ export default function ControlePage() {
   const drop = (row: ControlRow) =>
     setList((current) => (current ? { ...current, rows: current.rows.filter((item) => keyOf(item) !== keyOf(row)) } : current))
 
+  /** Mesma rota da tela da proposta: grava no histórico e avisa o corretor. */
+  async function changeStage(row: ControlRow, next: ProposalStatus, reason?: string) {
+    if (!row.proposalId) return false
+    try {
+      await updateProposalStatus(row.proposalId, {
+        brokerUserId: userId,
+        status: next,
+        ...(reason ? { pendingReason: reason } : {}),
+      })
+      invalidateProposalsListCache(userId)
+      toast.success(`${row.proposalCode}: etapa alterada para ${getProposalStatusLabel(next)}.`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível alterar a etapa.')
+      return false
+    }
+    // A etapa muda outras colunas e pode tirar a linha da lista de usados.
+    await load()
+    return true
+  }
+
+  async function askStage(row: ControlRow, next: ProposalStatus) {
+    if (next === 'pendente') {
+      setPendingReason('')
+      setPendingRow(row)
+      return false
+    }
+    const from = getProposalStatusLabel(normalizeProposalStatus(row.values.etapa))
+    const question = `Mudar a ${row.proposalCode} de "${from}" para "${getProposalStatusLabel(next)}"? O corretor recebe o aviso.`
+    return window.confirm(question) ? changeStage(row, next) : false
+  }
+
+  async function confirmPending() {
+    if (!pendingRow) return
+    if (!pendingReason.trim()) {
+      toast.error('Informe o motivo da pendência.')
+      return
+    }
+    setIsSavingPending(true)
+    if (await changeStage(pendingRow, 'pendente', pendingReason.trim())) setPendingRow(null)
+    setIsSavingPending(false)
+  }
+
   async function save(row: ControlRow, key: string, value: ControlValue) {
+    if (key === 'etapa') return askStage(row, normalizeProposalStatus(value))
     try {
       replace(await editControl(userId, kind, row, key, value))
       return true
@@ -220,12 +276,22 @@ export default function ControlePage() {
             Só vencidos ou perto de vencer
           </label>
         )}
-        <select className={input} aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="">Todos os status</option>
-          {options(statusKey).map((item) => (
-            <option key={item}>{item}</option>
+        <select className={input} aria-label="Etapa" value={stage} onChange={(event) => setStage(event.target.value)}>
+          <option value="">Todas as etapas</option>
+          {options('etapa').map((item) => (
+            <option key={item} value={item}>
+              {getProposalStatusLabel(normalizeProposalStatus(item))}
+            </option>
           ))}
         </select>
+        {kind === 'clients' ? (
+          <select className={input} aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="">Todos os status</option>
+            {options('status').map((item) => (
+              <option key={item}>{item}</option>
+            ))}
+          </select>
+        ) : null}
         <select className={input} aria-label="Corretor" value={broker} onChange={(event) => setBroker(event.target.value)}>
           <option value="">Todos os corretores</option>
           {options('corretor').map((item) => (
@@ -313,6 +379,15 @@ export default function ControlePage() {
           </div>
         )}
       </div>
+
+      <PendingReasonModal
+        isOpen={pendingRow !== null}
+        isSaving={isSavingPending}
+        value={pendingReason}
+        onChange={setPendingReason}
+        onClose={() => setPendingRow(null)}
+        onConfirm={() => void confirmPending()}
+      />
 
       {isImporting ? (
         <ControleImportModal

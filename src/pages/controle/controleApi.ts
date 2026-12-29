@@ -9,7 +9,7 @@ export type ControlValue = string | number | boolean | null
 export type ControlColumn = {
   key: string
   label: string
-  type: 'text' | 'money' | 'date' | 'yesno' | 'status'
+  type: 'text' | 'money' | 'date' | 'yesno' | 'status' | 'stage'
   editable: boolean
 }
 

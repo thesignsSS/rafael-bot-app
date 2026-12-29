@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { ControlColumn, ControlRow, ControlValue } from './controleApi'
+import { PROPOSAL_STATUSES, PROPOSAL_STATUS_LABELS } from '../propostas/types/proposal-status'
 import { type Deadline, formatCell } from './controleUtils'
 
 const STATUS_TONE: Record<string, string> = {
@@ -47,6 +48,25 @@ export function ControleCell({ column, row, statuses, deadline, onSave }: Props)
     await onSave(next)
     setIsSaving(false)
     setDraft(null)
+  }
+
+  if (column.type === 'stage' && row.proposalId) {
+    return (
+      <select
+        aria-label={label}
+        title="Muda a etapa da proposta"
+        className={`${className} min-w-[12rem] font-semibold`}
+        disabled={isSaving}
+        value={String(value ?? '')}
+        onChange={(event) => void save(event.target.value)}
+      >
+        {PROPOSAL_STATUSES.map((stage) => (
+          <option key={stage} value={stage}>
+            {PROPOSAL_STATUS_LABELS[stage]}
+          </option>
+        ))}
+      </select>
+    )
   }
 
   if (!column.editable) {

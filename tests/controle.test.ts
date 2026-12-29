@@ -18,13 +18,13 @@ describe('controle', () => {
   })
 
   it('prazo vencido, perto de vencer e o que não importa mais', () => {
-    const due = (value: string, situacao = 'Engenharia') =>
-      deadlineOf(row({ matriculaVencimento: value, situacao }), 'matriculaVencimento', '2026-12-29')
+    const due = (value: string, etapa = 'engenharia') =>
+      deadlineOf(row({ matriculaVencimento: value, etapa }), 'matriculaVencimento', '2026-12-29')
     expect(due('2026-12-28')).toBe('expired')
     expect(due('2026-12-29')).toBe('soon')
     expect(due('2027-01-03')).toBe('soon')
     expect(due('2027-01-04')).toBeNull()
-    expect(due('2026-12-28', 'Registro')).toBeNull()
+    expect(due('2026-12-28', 'registro')).toBeNull()
     expect(deadlineOf(row({ dataAssinatura: '2026-12-01' }), 'dataAssinatura', '2026-12-29')).toBeNull()
   })
 
@@ -33,6 +33,7 @@ describe('controle', () => {
     expect(formatCell(column('tresAnos', 'yesno'), false)).toBe('Não')
     expect(formatCell(column('data', 'date'), '2026-12-10')).toBe('10/12/2026')
     expect(formatCell(column('cpf', 'text'), '01234567890')).toBe('012.345.678-90')
+    expect(formatCell(column('etapa', 'stage'), 'aguardando_reserva')).toBe('Aguardando Reserva')
     expect(formatCell(column('restricao', 'text'), null)).toBe('')
   })
 

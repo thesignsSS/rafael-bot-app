@@ -1,3 +1,4 @@
+import { getProposalStatusLabel, normalizeProposalStatus } from '../propostas/types/proposal-status'
 import type { ControlColumn, ControlRow, ControlValue } from './controleApi'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -23,12 +24,13 @@ export function formatCell(column: Pick<ControlColumn, 'key' | 'type'>, value: C
     return Number(value).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   }
   if (column.type === 'date') return formatDate(String(value))
+  if (column.type === 'stage') return getProposalStatusLabel(normalizeProposalStatus(value))
   return column.key === 'cpf' ? formatCpf(String(value)) : String(value)
 }
 
 /** Prazos que o controle de usados acompanha. */
 const DEADLINES = ['matriculaVencimento', 'laudoValidade', 'avaliacaoValidade']
-const FINISHED = ['Assinatura de Contrato', 'Registro', 'Finalizado', 'Reprovado']
+const FINISHED = ['assinatura_contrato', 'registro', 'finalizado', 'reprovado']
 
 export type Deadline = 'expired' | 'soon' | null
 
@@ -36,7 +38,7 @@ export type Deadline = 'expired' | 'soon' | null
 export function deadlineOf(row: ControlRow, key: string, today: string): Deadline {
   const value = row.values[key]
   if (!DEADLINES.includes(key) || typeof value !== 'string' || !value) return null
-  if (FINISHED.includes(String(row.values.situacao ?? ''))) return null
+  if (FINISHED.includes(String(row.values.etapa ?? ''))) return null
   const days = Math.round((Date.parse(`${value}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / DAY_MS)
   return days < 0 ? 'expired' : days <= 5 ? 'soon' : null
 }
