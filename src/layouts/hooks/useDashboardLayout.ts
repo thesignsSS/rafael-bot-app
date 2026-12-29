@@ -10,6 +10,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/propostas': 'Minhas Propostas',
   '/convites': 'Convites',
   '/receber-documentos': 'Enviar documentos',
+  '/atalho-iphone': 'Atalho do iPhone',
   '/perfil': 'Meu Perfil',
   '/admin': 'Gerenciar Perfis',
   '/admin/controle': 'Controle',

@@ -11,6 +11,7 @@ const AdminPage = lazyPage(() => import('../pages/admin'))
 const AdminAgentesPage = lazyPage(() => import('../pages/admin/agentes'))
 const AdminFalhasPage = lazyPage(() => import('../pages/admin/falhas'))
 const AdminNormativosPage = lazyPage(() => import('../pages/admin/normativos'))
+const AtalhoIphonePage = lazyPage(() => import('../pages/atalho-iphone'))
 const AdminWhatsAppPage = lazyPage(() => import('../pages/admin/whatsapp'))
 const CadastroPage = lazyPage(() => import('../pages/cadastro'))
 const CertidoesPage = lazyPage(() => import('../pages/certidoes'))
@@ -48,6 +49,7 @@ export function AppRoutes() {
             <Route path="/perfil" element={<PerfilPage />} />
             {/* "Compartilhar → Effectus" do celular (public/sw.js). */}
             <Route path="/receber-documentos" element={<ReceberDocumentosPage />} />
+            <Route path="/atalho-iphone" element={<AtalhoIphonePage />} />
             <Route path="/convites" element={<ConvitesPage />} />
             <Route path="/propostas" element={<PropostasPage />} />
             <Route

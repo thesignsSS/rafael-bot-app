@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { MobileFileButtons } from '../../components/ui/MobileFileButtons'
 import { Icon } from '../../components/ui/Icon'
 import { useAuth } from '../../contexts/auth-context'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
-import { clearDeviceFiles, readDeviceFiles, saveDraftFiles } from '../../lib/deviceFiles'
+import { addReceivedFiles, clearDeviceFiles, readDeviceFiles, saveDraftFiles } from '../../lib/deviceFiles'
+import { confirmShortcutFiles, fetchShortcutFiles } from '../../lib/iphoneShortcut'
 import { clearProposalDraft, draftClientName, readProposalDraft } from '../home/lib/proposalDraft'
 import { fileKey, formatFileSize, getFileExtension } from '../home/lib/proposalUtils'
 import { isSupportedFile } from '../home/lib/proposalValidation'
@@ -14,7 +15,7 @@ import { invalidateProposalsListCache, useProposalsList } from '../propostas/hoo
 import { updateProposalStatus, uploadProposalDocuments } from '../propostas/lib/proposalsApi'
 import type { ProposalListItem } from '../propostas/types/proposal-list-item'
 import { getProposalStatusLabel, normalizeProposalStatus } from '../propostas/types/proposal-status'
-import { acceptedInProposal, orderForReceiving } from './receberUtils'
+import { acceptedInProposal, orderForReceiving, withoutRepeated } from './receberUtils'
 
 const LIST_SIZE = 30
 
@@ -23,13 +24,25 @@ const primary =
 const secondary =
   'w-full rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-3.5 text-label-md font-semibold text-on-surface disabled:opacity-50'
 
+/** O Atalho do iPhone deixa os documentos no servidor: traz para o celular e confirma. */
+async function bringFromShortcut(): Promise<File[]> {
+  const { ids, files } = await fetchShortcutFiles()
+  if (files.length === 0) return []
+  // Sem conseguir guardar no celular (janela anônima), seguem só nesta tela.
+  await addReceivedFiles(files).catch(() => undefined)
+  await confirmShortcutFiles(ids).catch(() => undefined)
+  return files
+}
+
 /** Destino do "Compartilhar → Effectus": o corretor diz para qual proposta vão os documentos. */
 export default function ReceberDocumentosPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const { user, isAdmin } = useAuth()
   const userId = user?.id ?? ''
+  const fromShortcut = params.has('iphone')
   const [files, setFiles] = useState<File[] | null>(null)
+  const [shortcutError, setShortcutError] = useState('')
   const [draft] = useState(readProposalDraft)
   const [isChoosing, setIsChoosing] = useState(false)
   const [chosen, setChosen] = useState<ProposalListItem | null>(null)
@@ -39,24 +52,27 @@ export default function ReceberDocumentosPage() {
 
   useEffect(() => {
     let isCurrent = true
-    readDeviceFiles('recebidos')
-      .catch(() => [])
-      .then((received) => {
-        if (isCurrent) setFiles((current) => [...received, ...(current ?? [])])
-      })
+    async function open() {
+      const brought = fromShortcut
+        ? await bringFromShortcut().catch((error: unknown) => {
+            if (isCurrent) setShortcutError(error instanceof Error ? error.message : 'Não foi possível buscar os documentos.')
+            return []
+          })
+        : []
+      const received = await readDeviceFiles('recebidos').catch(() => [])
+      if (isCurrent) setFiles(withoutRepeated([...received, ...brought]))
+    }
+    void open()
     return () => {
       isCurrent = false
     }
-  }, [])
+  }, [fromShortcut])
 
   const ready = useMemo(() => (files ?? []).filter(isSupportedFile), [files])
   const draftName = draftClientName(draft)
 
   function add(added: File[]) {
-    setFiles((current) => {
-      const known = new Set((current ?? []).map(fileKey))
-      return [...(current ?? []), ...added.filter((file) => !known.has(fileKey(file)))]
-    })
+    setFiles((current) => withoutRepeated([...(current ?? []), ...added]))
   }
 
   async function openForm(keepDraft: boolean) {
@@ -117,6 +133,16 @@ export default function ReceberDocumentosPage() {
         <p className="rounded-xl bg-error-container p-4 text-body-md text-on-error-container">
           O celular não conseguiu entregar os documentos. Compartilhe de novo, em menos arquivos por vez, ou use os
           botões abaixo.
+        </p>
+      ) : null}
+
+      {fromShortcut && files.length === 0 ? (
+        <p className="rounded-xl bg-error-container p-4 text-body-md text-on-error-container">
+          {shortcutError || 'Nenhum documento chegou pelo atalho.'} Compartilhe de novo. Se continuar, confira a chave em{' '}
+          <Link className="font-semibold underline" to="/atalho-iphone">
+            Atalho do iPhone
+          </Link>
+          .
         </p>
       ) : null}
 

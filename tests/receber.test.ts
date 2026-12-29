@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { nameWithExtension } from '../src/lib/deviceFiles'
 import { draftClientName } from '../src/pages/home/lib/proposalDraft'
-import { acceptedInProposal, orderForReceiving } from '../src/pages/receber/receberUtils'
+import { inboxToFile } from '../src/lib/iphoneShortcut'
+import { acceptedInProposal, orderForReceiving, withoutRepeated } from '../src/pages/receber/receberUtils'
 import type { ProposalListItem } from '../src/pages/propostas/types/proposal-list-item'
 
 describe('documentos recebidos pelo celular', () => {
@@ -11,6 +12,14 @@ describe('documentos recebidos pelo celular', () => {
     expect(nameWithExtension('IMG-0001.jpg', 'image/jpeg')).toBe('IMG-0001.jpg')
     expect(nameWithExtension('', 'image/png')).toBe('documento.png')
     expect(nameWithExtension('planilha', 'text/csv')).toBe('planilha')
+  })
+
+  it('atalho do iPhone: refaz o arquivo e não repete o que já estava no celular', async () => {
+    const sent = { id: '1', name: 'Extrato João.pdf', type: 'application/pdf', receivedAt: 1000, contentBase64: 'JVBERi0xw6c=' }
+    const file = inboxToFile(sent)
+    expect([file.name, file.type, file.lastModified, await file.text()]).toEqual(['Extrato João.pdf', 'application/pdf', 1000, '%PDF-1ç'])
+    const other = inboxToFile({ ...sent, name: 'rg.jpg' })
+    expect(withoutRepeated([file, other, inboxToFile(sent)]).map((item) => item.name)).toEqual(['Extrato João.pdf', 'rg.jpg'])
   })
 
   it('mostra as pendentes primeiro e depois as mais novas', () => {
