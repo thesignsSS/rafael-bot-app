@@ -17,6 +17,7 @@ const CertidoesPage = lazyPage(() => import('../pages/certidoes'))
 const EngenhariaRequestsPage = lazyPage(() => import('../pages/engenharia'))
 const EngenhariaRequestDetailPage = lazyPage(() => import('../pages/engenharia/detail'))
 const EngenhariaNovaPage = lazyPage(() => import('../pages/engenharia/nova'))
+const ControlePage = lazyPage(() => import('../pages/controle'))
 const LaudoConsultaPage = lazyPage(() => import('../pages/engenharia/laudo'))
 const MarketingPage = lazyPage(() => import('../pages/marketing'))
 const HomePage = lazyPage(() => import('../pages/home'))
@@ -61,6 +62,7 @@ export function AppRoutes() {
         <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
           <Route element={<DashboardLayout />}>
             <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin/controle" element={<ControlePage />} />
             {/* Certidões: só administradores. */}
             <Route path="/certidoes" element={<CertidoesPage />} />
             <Route path="/admin/whatsapp" element={<AdminWhatsAppPage />} />
