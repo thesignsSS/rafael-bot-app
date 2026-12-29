@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { PendingReasonModal } from './components/detail/PendingReasonModal'
 import { ProposalsActionHeader } from './components/ProposalsActionHeader'
+import { useIsSmallTouchScreen } from '../../lib/device'
+import { ProposalsCardList } from './components/ProposalsCardList'
 import { ProposalsKanbanBoard } from './components/ProposalsKanbanBoard'
 import { CaixaRobotStatusPill } from './components/CaixaRegistrationBadges'
 import { CaixaRobotLiveModal } from './components/CaixaRobotLiveModal'
@@ -28,6 +30,7 @@ export default function PropostasPage() {
   const { preferences, updatePreferences } = usePreferences()
   const { goToNewProposal, goToProposalDetail } = useProposalsListPage()
   const list = useProposalsList()
+  const showCards = useIsSmallTouchScreen()
   const [selectedBroker, setSelectedBroker] = useState('')
   const [selectedStatus, setSelectedStatus] = useState<ProposalStatus | ''>('')
   const [isAdvancedFiltersOpen, setIsAdvancedFiltersOpen] = useState(false)
@@ -224,6 +227,7 @@ export default function PropostasPage() {
         query={list.query}
         totalSent={list.totalSent}
         proposalsLayout={preferences.proposalsLayout}
+        showLayoutChoice={!showCards}
         isAdmin={isAdmin}
         brokerOptions={brokerOptions}
         selectedBroker={selectedBroker}
@@ -239,7 +243,16 @@ export default function PropostasPage() {
         onOpenAdvancedFilters={() => setIsAdvancedFiltersOpen(true)}
       />
 
-      {preferences.proposalsLayout === 'table' ? (
+      {showCards ? (
+        <ProposalsCardList
+          items={filteredItems}
+          isLoading={list.isLoading}
+          error={list.error}
+          showBroker={isAdmin}
+          onSelectProposal={goToProposalDetail}
+          caixaStatuses={isAdmin ? caixaOverview.statuses : undefined}
+        />
+      ) : preferences.proposalsLayout === 'table' ? (
         <div className="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-[0px_1px_3px_rgba(0,0,0,0.05)]">
           <ProposalsTable
             items={filteredItems}

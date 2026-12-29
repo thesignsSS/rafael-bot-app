@@ -9,6 +9,8 @@ type ProposalsToolbarProps = {
   query: string
   totalSent: number
   proposalsLayout: ProposalsLayout
+  /** No celular a lista é sempre em cartões. */
+  showLayoutChoice?: boolean
   isAdmin?: boolean
   brokerOptions?: string[]
   selectedBroker?: string
@@ -26,6 +28,7 @@ export function ProposalsToolbar({
   query,
   totalSent,
   proposalsLayout,
+  showLayoutChoice = true,
   isAdmin = false,
   brokerOptions = [],
   selectedBroker = '',
@@ -90,30 +93,32 @@ export function ProposalsToolbar({
           </select>
         </div>
 
-        <div className="inline-flex rounded-xl border border-outline-variant bg-surface-container-low p-1">
-          <button
-            type="button"
-            onClick={() => onChangeLayout('table')}
-            className={`rounded-lg px-3 py-2 text-label-sm font-semibold transition-all ${
-              proposalsLayout === 'table'
-                ? 'bg-primary text-on-primary shadow-sm'
-                : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-            }`}
-          >
-            Tabela
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeLayout('kanban')}
-            className={`rounded-lg px-3 py-2 text-label-sm font-semibold transition-all ${
-              proposalsLayout === 'kanban'
-                ? 'bg-primary text-on-primary shadow-sm'
-                : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-            }`}
-          >
-            Kanban
-          </button>
-        </div>
+        {showLayoutChoice ? (
+          <div className="inline-flex rounded-xl border border-outline-variant bg-surface-container-low p-1">
+            <button
+              type="button"
+              onClick={() => onChangeLayout('table')}
+              className={`rounded-lg px-3 py-2 text-label-sm font-semibold transition-all ${
+                proposalsLayout === 'table'
+                  ? 'bg-primary text-on-primary shadow-sm'
+                  : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+              }`}
+            >
+              Tabela
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeLayout('kanban')}
+              className={`rounded-lg px-3 py-2 text-label-sm font-semibold transition-all ${
+                proposalsLayout === 'kanban'
+                  ? 'bg-primary text-on-primary shadow-sm'
+                  : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+              }`}
+            >
+              Kanban
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

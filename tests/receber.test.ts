@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { splitPending } from '../src/pages/propostas/lib/proposalListUtils'
 import { nameWithExtension } from '../src/lib/deviceFiles'
 import { draftClientName } from '../src/pages/home/lib/proposalDraft'
 import { acceptedInProposal, orderForReceiving } from '../src/pages/receber/receberUtils'
@@ -23,6 +24,8 @@ describe('documentos recebidos pelo celular', () => {
       item('PROP-4', 'pendente', '2026-12-10'),
     ]
     expect(orderForReceiving(items).map((row) => row.proposalCode)).toEqual(['PROP-4', 'PROP-2', 'PROP-3', 'PROP-1'])
+    const { pending, others } = splitPending(items)
+    expect([pending, others].map((group) => group.map((row) => row.proposalCode))).toEqual([['PROP-4', 'PROP-2'], ['PROP-3', 'PROP-1']])
   })
 
   it('só há rascunho para continuar quando existe nome ou CPF', () => {
