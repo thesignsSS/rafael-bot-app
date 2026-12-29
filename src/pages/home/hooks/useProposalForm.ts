@@ -4,7 +4,10 @@ import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '../../../contexts/auth-context'
 import { formatBrazilianPhone, formatCpf } from '../../../lib/phone'
+import { isTouchDevice } from '../../../lib/device'
+import { readDeviceFiles, saveDraftFiles } from '../../../lib/deviceFiles'
 import { supabase } from '../../../lib/supabase'
+import { clearProposalDraft, draftClientName, readProposalDraft, writeProposalDraft } from '../lib/proposalDraft'
 import { fileKey } from '../lib/proposalUtils'
 import {
   isSupportedFile,
@@ -23,8 +26,6 @@ import {
   type ProposalBank,
 } from '../types/proposal'
 import { useCityCombobox } from './useCityCombobox'
-
-const PROPOSAL_DRAFT_STORAGE_KEY = 'proposal-form-draft'
 
 type ProposalFormDraft = {
   clientName: string
@@ -62,6 +63,8 @@ export function useProposalForm() {
   const [informalIncome, setInformalIncome] = useState('')
   const [informalStartMonth, setInformalStartMonth] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isContinuingDraft, setIsContinuingDraft] = useState(false)
+  const [areDraftFilesLoaded, setAreDraftFilesLoaded] = useState(false)
   const hasHydratedDraftRef = useRef(false)
   const cityCombobox = useCityCombobox(propertyState)
 
@@ -155,6 +158,36 @@ export function useProposalForm() {
     )
   }, [])
 
+  // No celular os anexos também ficam guardados: ir ao WhatsApp e voltar recarrega o site.
+  useEffect(() => {
+    if (!isTouchDevice()) return
+    let isCurrent = true
+    readDeviceFiles('rascunho')
+      .catch(() => [])
+      .then((files) => {
+        if (!isCurrent) return
+        addExtraFiles(files)
+        if (files.length > 0) setIsContinuingDraft(true)
+        setAreDraftFilesLoaded(true)
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [addExtraFiles])
+
+  useEffect(() => {
+    if (!areDraftFilesLoaded) return
+    saveDraftFiles(extraFiles).catch((error: unknown) => {
+      console.error('Não foi possível guardar os anexos no celular:', error)
+    })
+  }, [areDraftFilesLoaded, extraFiles])
+
+  const startOver = useCallback(async () => {
+    if (!window.confirm('Apagar os dados e os anexos desta proposta que ainda não foi enviada?')) return
+    await clearProposalDraft().catch(() => undefined)
+    window.location.reload()
+  }, [])
+
   const { validateCity, validateState } = cityCombobox
 
   useEffect(() => {
@@ -164,14 +197,18 @@ export function useProposalForm() {
 
     hasHydratedDraftRef.current = true
 
-    const rawDraft = sessionStorage.getItem(PROPOSAL_DRAFT_STORAGE_KEY)
+    const storedDraft = readProposalDraft()
 
-    if (!rawDraft) {
+    if (!storedDraft) {
       return
     }
 
+    if (isTouchDevice() && draftClientName(storedDraft) !== null) {
+      setIsContinuingDraft(true)
+    }
+
     try {
-      const draft = JSON.parse(rawDraft) as Partial<ProposalFormDraft>
+      const draft = storedDraft as Partial<ProposalFormDraft>
 
       if (typeof draft.clientName === 'string') {
         setClientName(draft.clientName)
@@ -231,7 +268,7 @@ export function useProposalForm() {
         setInformalStartMonth(draft.informalStartMonth)
       }
     } catch {
-      sessionStorage.removeItem(PROPOSAL_DRAFT_STORAGE_KEY)
+      void clearProposalDraft()
     }
   }, [cityCombobox])
 
@@ -255,7 +292,7 @@ export function useProposalForm() {
       informalStartMonth,
     }
 
-    sessionStorage.setItem(PROPOSAL_DRAFT_STORAGE_KEY, JSON.stringify(draft))
+    writeProposalDraft(draft)
   }, [
     additionalInfo,
     informalIncome,
@@ -387,7 +424,7 @@ export function useProposalForm() {
         )
       }
 
-      sessionStorage.removeItem(PROPOSAL_DRAFT_STORAGE_KEY)
+      await clearProposalDraft().catch(() => undefined)
       navigate(`/propostas/${submission.proposalId}`)
     } catch (error) {
       console.error('Falha ao enviar proposta para o bot:', error)
@@ -454,6 +491,8 @@ export function useProposalForm() {
     informalStartMonth,
     setInformalStartMonth,
     isSubmitting,
+    isContinuingDraft,
+    startOver,
     clientLabel,
     emailLabel,
     bankLabel,

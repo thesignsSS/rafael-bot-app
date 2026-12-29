@@ -28,6 +28,7 @@ const PropostasPage = lazyPage(() => import('../pages/propostas'))
 const ProposalSharePage = lazyPage(() => import('../pages/propostas/compartilhar'))
 const ProposalDetailPage = lazyPage(() => import('../pages/propostas/detail'))
 const ProposalDocumentsPage = lazyPage(() => import('../pages/propostas/documentos'))
+const ReceberDocumentosPage = lazyPage(() => import('../pages/receber'))
 const RecuperarSenhaPage = lazyPage(() => import('../pages/recuperar-senha'))
 const RedefinirSenhaPage = lazyPage(() => import('../pages/redefinir-senha'))
 
@@ -45,6 +46,8 @@ export function AppRoutes() {
             <Route path="/engenharia/nova" element={<EngenhariaNovaPage />} />
             <Route path="/engenharia/:requestId" element={<EngenhariaRequestDetailPage />} />
             <Route path="/perfil" element={<PerfilPage />} />
+            {/* "Compartilhar → Effectus" do celular (public/sw.js). */}
+            <Route path="/receber-documentos" element={<ReceberDocumentosPage />} />
             <Route path="/convites" element={<ConvitesPage />} />
             <Route path="/propostas" element={<PropostasPage />} />
             <Route

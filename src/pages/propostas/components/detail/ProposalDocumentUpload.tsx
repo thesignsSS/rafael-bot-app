@@ -1,5 +1,6 @@
 import { useRef, type ChangeEvent, type DragEvent } from 'react'
 import { Icon } from '../../../../components/ui/Icon'
+import { MobileFileButtons } from '../../../../components/ui/MobileFileButtons'
 
 type ProposalDocumentUploadProps = {
   isBusy?: boolean
@@ -60,6 +61,13 @@ export function ProposalDocumentUpload({
         onChange={handleFileChange}
       />
 
+      {canUpload ? <MobileFileButtons disabled={isBusy} onFiles={onFilesSelected} /> : null}
+      {isBusy ? (
+        <p className="mt-3 hidden text-center text-label-md font-semibold text-on-surface pointer-coarse:block">
+          Enviando documentos...
+        </p>
+      ) : null}
+
       <div
         role="button"
         tabIndex={canUpload ? 0 : -1}
@@ -76,6 +84,8 @@ export function ProposalDocumentUpload({
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         className={`group flex flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-outline bg-surface-container-lowest/70 py-6 transition-colors ${
+          canUpload ? 'pointer-coarse:hidden' : ''
+        } ${
           canUpload ? 'hover:bg-primary-container/5' : ''
         } ${
           isBusy ? 'cursor-wait opacity-60' : canUpload ? 'cursor-pointer' : 'cursor-default opacity-70'
