@@ -9,6 +9,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/': 'Nova Proposta',
   '/propostas': 'Minhas Propostas',
   '/convites': 'Convites',
+  '/receber-documentos': 'Enviar documentos',
   '/perfil': 'Meu Perfil',
   '/admin': 'Gerenciar Perfis',
   '/admin/controle': 'Controle',

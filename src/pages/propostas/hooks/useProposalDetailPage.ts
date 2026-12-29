@@ -6,7 +6,7 @@ import {
   readFormText,
 } from '../../home/lib/informalIncome'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '../../../contexts/auth-context'
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle'
@@ -84,6 +84,7 @@ function downloadBlob(blob: Blob, filename: string) {
 
 export function useProposalDetailPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { proposalId } = useParams<{ proposalId: string }>()
   const { user, isAdmin } = useAuth()
   const brokerUserId = user?.id ?? null
@@ -122,7 +123,10 @@ export function useProposalDetailPage() {
     (value: string) => setScopedCommentDraft('proposal', value),
     [setScopedCommentDraft],
   )
-  const [hasPendingUpdates, setHasPendingUpdates] = useState(false)
+  // Documentos recém-enviados pelo "Compartilhar" do celular já liberam o reenvio para análise.
+  const [hasPendingUpdates, setHasPendingUpdates] = useState(
+    () => (location.state as { documentsSent?: boolean } | null)?.documentsSent === true,
+  )
   const [isDeletingProposal, setIsDeletingProposal] = useState(false)
   const [isManagingGuests, setIsManagingGuests] = useState(false)
   const [inviteQuery, setInviteQuery] = useState('')

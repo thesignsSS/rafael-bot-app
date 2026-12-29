@@ -1,6 +1,7 @@
 import { useMemo, useState, type DragEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../../../../components/ui/Icon'
+import { MobileFileButtons } from '../../../../components/ui/MobileFileButtons'
 
 type PendingDocumentsUploadModalProps = {
   isOpen: boolean
@@ -92,7 +93,7 @@ export function PendingDocumentsUploadModal({
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#131b2e]/55 p-4 backdrop-blur-[2px]">
-      <div className="w-full max-w-2xl rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-[0px_20px_40px_rgba(0,0,0,0.18)]">
+      <div className="w-full max-w-2xl pointer-coarse:max-h-full pointer-coarse:overflow-y-auto rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-[0px_20px_40px_rgba(0,0,0,0.18)]">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h3 className="text-headline-md font-semibold text-on-surface">
@@ -114,8 +115,12 @@ export function PendingDocumentsUploadModal({
           </button>
         </div>
 
+        <div className="mt-5">
+          <MobileFileButtons disabled={isSaving} onFiles={addFiles} />
+        </div>
+
         <label
-          className={`mt-5 flex min-h-44 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors ${
+          className={`flex min-h-44 cursor-pointer pointer-coarse:hidden flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors ${
             isDragging
               ? 'border-primary bg-primary/10'
               : 'border-outline-variant bg-surface-container-lowest hover:border-primary/60 hover:bg-primary-container/5'

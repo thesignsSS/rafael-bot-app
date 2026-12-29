@@ -6,6 +6,7 @@ import {
   supportedFileExtensions,
   supportedFileExtensionsLabel,
 } from '../lib/proposalUtils'
+import { MobileFileButtons } from '../../../components/ui/MobileFileButtons'
 import { FormSection } from '../../../components/ui/FormSection'
 
 type DocumentsSectionProps = {
@@ -56,13 +57,14 @@ export function DocumentsSection({
       title="Documentos da Proposta"
       description="Anexe pelo menos um documento para enviar a proposta"
     >
+      <MobileFileButtons documentTypes=".pdf,.doc,.docx,.xls,.xlsx,.txt" onFiles={onExtraFilesDrop} />
       <label
         htmlFor="extra-documents"
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`flex min-h-44 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-6 py-8 text-center transition-colors ${
+        className={`flex min-h-44 cursor-pointer pointer-coarse:hidden flex-col items-center justify-center rounded-lg border border-dashed px-6 py-8 text-center transition-colors ${
           isDraggingFiles
             ? 'border-primary bg-primary/10'
             : 'border-primary/30 bg-surface-container-low hover:border-primary hover:bg-surface-container'

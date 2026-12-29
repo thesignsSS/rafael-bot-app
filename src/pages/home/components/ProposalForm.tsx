@@ -51,6 +51,21 @@ export function ProposalForm() {
         </div>
       </section>
 
+      {form.isContinuingDraft ? (
+        <div className="mb-6 flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
+          <p className="text-body-md text-on-surface">
+            Você está continuando uma proposta que ainda não foi enviada.
+          </p>
+          <button
+            type="button"
+            onClick={() => void form.startOver()}
+            className="self-start rounded-lg border border-outline-variant bg-surface-container-lowest px-4 py-2.5 text-label-md font-semibold text-on-surface"
+          >
+            Começar do zero
+          </button>
+        </div>
+      ) : null}
+
       <div className="space-y-6">
         <BrokerDataSection
           brokerPhone={form.brokerPhone}

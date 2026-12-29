@@ -11,8 +11,10 @@ import {
   isCorretorRole,
   parseUserRole,
 } from '../lib/auth/roles'
+import { clearDeviceFiles } from '../lib/deviceFiles'
 import { supabase } from '../lib/supabase'
 import type { AuthChangeEvent } from '@supabase/supabase-js'
+import { clearProposalDraft } from '../pages/home/lib/proposalDraft'
 
 const PROFILE_CACHE_STORAGE_PREFIX = 'effectus-current-user-profile:'
 // Busca o perfil de novo sem a pessoa sair e entrar: a cada 5 minutos com a aba
@@ -316,6 +318,8 @@ export function useAuthSession(): AuthContextValue {
       pendingProfileRequestsRef.current.delete(currentUserId)
     }
 
+    // O rascunho e os documentos guardados no celular são de quem está saindo.
+    await Promise.all([clearProposalDraft(), clearDeviceFiles()]).catch(() => undefined)
     await supabase.auth.signOut()
   }, [])
 
