@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '../../contexts/auth-context'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
@@ -33,6 +33,7 @@ import {
   officeToday,
   toExcelCsv,
 } from './controleUtils'
+import { useTableZoom } from './useTableZoom'
 
 const FIRST_MONTH = '2026-12'
 const TABS: Array<{ id: ControlKind; label: string }> = [
@@ -46,13 +47,20 @@ const ghost =
 
 const keyOf = (row: ControlRow) => row.proposalId ?? row.controlId ?? ''
 
-export default function ControlePage() {
+type ControlePageProps = {
+  /** Aba separada (/admin/controle/tela): sem o menu, com a tabela na tela inteira. */
+  standalone?: boolean
+}
+
+export default function ControlePage({ standalone = false }: ControlePageProps) {
   const { currentUserProfile } = useAuth()
   const userId = currentUserProfile?.id ?? ''
   const today = officeToday()
   const months = useMemo(() => controlMonths(FIRST_MONTH, today), [today])
-  const [kind, setKind] = useState<ControlKind>('clients')
-  const [month, setMonth] = useState(months[0])
+  // A aba separada abre na mesma lista e no mesmo mês em que o botão foi clicado.
+  const [params] = useSearchParams()
+  const [kind, setKind] = useState<ControlKind>(params.get('lista') === 'used' ? 'used' : 'clients')
+  const [month, setMonth] = useState(() => months.find((item) => item === params.get('mes')) ?? months[0])
   const [list, setList] = useState<ControlList | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -100,6 +108,12 @@ export default function ControlePage() {
       (!stage || row.values.etapa === stage) &&
       (!broker || row.values.corretor === broker) &&
       (kind !== 'used' || !onlyDeadlines || hasDeadline(row, today)),
+  )
+
+  const { boxRef, zoom, isFit, change, fit } = useTableZoom(
+    standalone ? 'controle-tamanho-tela' : 'controle-tamanho',
+    standalone,
+    shown,
   )
 
   function open(nextKind: ControlKind, nextMonth = month) {
@@ -216,8 +230,12 @@ export default function ControlePage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div
+      className={
+        standalone ? 'flex h-screen flex-col gap-3 bg-background p-3 text-on-background' : 'flex flex-col gap-6'
+      }
+    >
+      <div className={`flex flex-wrap items-end justify-between gap-4 ${standalone ? 'hidden' : ''}`}>
         <div>
           <p className="text-label-md font-semibold text-primary">Administração</p>
           <h1 className="mt-2 text-headline-xl font-semibold text-on-surface">Controle</h1>
@@ -227,6 +245,9 @@ export default function ControlePage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <a className={ghost} href={`/admin/controle/tela?lista=${kind}&mes=${month}`} target="_blank" rel="noopener">
+            Abrir em outra aba
+          </a>
           <button type="button" className={ghost} onClick={() => setIsImporting(true)}>
             Importar planilha
           </button>
@@ -236,21 +257,42 @@ export default function ControlePage() {
         </div>
       </div>
 
-      <div className="flex gap-2" role="tablist" aria-label="Controles">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={kind === tab.id}
-            onClick={() => open(tab.id)}
-            className={`rounded-xl px-4 py-2.5 text-label-md font-semibold ${
-              kind === tab.id ? 'bg-primary text-on-primary' : 'border border-outline-variant text-on-surface'
-            }`}
-          >
-            {tab.label}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-2" role="tablist" aria-label="Controles">
+          {TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={kind === tab.id}
+              onClick={() => open(tab.id)}
+              className={`rounded-xl px-4 py-2.5 text-label-md font-semibold ${
+                kind === tab.id ? 'bg-primary text-on-primary' : 'border border-outline-variant text-on-surface'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2" role="group" aria-label="Tamanho da tabela">
+          <button type="button" className={ghost} aria-label="Diminuir a tabela" onClick={() => change(-1)}>
+            −
           </button>
-        ))}
+          <span className="w-12 text-center text-label-md font-semibold text-on-surface" aria-live="polite">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button type="button" className={ghost} aria-label="Aumentar a tabela" onClick={() => change(1)}>
+            +
+          </button>
+          <button
+            type="button"
+            aria-pressed={isFit}
+            className={`${ghost} ${isFit ? 'bg-primary-fixed text-on-primary-fixed' : ''}`}
+            onClick={fit}
+          >
+            Caber na tela
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -303,7 +345,7 @@ export default function ControlePage() {
         </span>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest">
+      <div className={`overflow-hidden rounded-2xl border ${standalone ? 'flex min-h-0 flex-1 flex-col' : ''} border-outline-variant bg-surface-container-lowest`}>
         {!list ? (
           <p className="p-6 text-body-md text-on-surface-variant">
             {isLoading ? 'Carregando...' : 'Não foi possível carregar o controle.'}
@@ -311,8 +353,11 @@ export default function ControlePage() {
         ) : shown.length === 0 ? (
           <p className="p-6 text-body-md text-on-surface-variant">Nenhum cliente nesta lista.</p>
         ) : (
-          <div className="max-h-[70vh] overflow-auto">
-            <table className="w-full border-separate border-spacing-0 text-left text-body-sm text-on-surface">
+          <div ref={boxRef} className={standalone ? 'min-h-0 flex-1 overflow-auto' : 'max-h-[70vh] overflow-auto'}>
+            <table
+              style={{ zoom }}
+              className="w-full border-separate border-spacing-0 text-left text-body-sm text-on-surface"
+            >
               <thead>
                 <tr>
                   <th className="sticky top-0 z-10 whitespace-nowrap border-b border-outline-variant bg-surface-container-low px-3 py-3 text-label-md">
@@ -321,7 +366,7 @@ export default function ControlePage() {
                   {list.columns.map((column) => (
                     <th
                       key={column.key}
-                      className={`sticky top-0 whitespace-nowrap border-b border-outline-variant bg-surface-container-low px-3 py-3 text-label-md ${column.key === 'nome' ? 'left-0 z-20' : 'z-10'}`}
+                      className={`sticky top-0 border-b border-outline-variant bg-surface-container-low px-3 py-3 text-label-md ${standalone ? '' : 'whitespace-nowrap'} ${column.key === 'nome' ? 'left-0 z-20' : 'z-10'}`}
                     >
                       {column.label}
                     </th>
@@ -336,7 +381,7 @@ export default function ControlePage() {
                   <tr key={keyOf(row)} className="hover:bg-surface-container-low">
                     <td className="whitespace-nowrap border-b border-outline-variant px-3 py-1">
                       {row.proposalId ? (
-                        <Link className="font-semibold text-primary hover:underline" to={`/propostas/${row.proposalId}`}>
+                        <Link className="font-semibold text-primary hover:underline" to={`/propostas/${row.proposalId}`} target={standalone ? '_blank' : undefined}>
                           {row.proposalCode}
                         </Link>
                       ) : (
@@ -353,6 +398,7 @@ export default function ControlePage() {
                           column={column}
                           row={row}
                           statuses={list.statuses}
+                          dense={standalone}
                           deadline={kind === 'used' ? deadlineOf(row, column.key, today) : null}
                           onSave={(value) => save(row, column.key, value)}
                         />
@@ -361,12 +407,12 @@ export default function ControlePage() {
                     <td className="whitespace-nowrap border-b border-outline-variant px-3 py-1">
                       <span className="flex gap-2">
                         {kind === 'used' && row.proposalId && deadlineOf(row, 'matriculaVencimento', today) ? (
-                          <button type="button" className={ghost} disabled={busyKey === keyOf(row)} onClick={() => askMatricula(row)}>
+                          <button type="button" className={`${ghost} ${standalone ? '!px-2 !py-1' : ''}`} disabled={busyKey === keyOf(row)} onClick={() => askMatricula(row)}>
                             Pedir matrícula
                           </button>
                         ) : null}
                         {kind === 'used' || !row.proposalId ? (
-                          <button type="button" className={ghost} disabled={busyKey === keyOf(row)} onClick={() => remove(row)}>
+                          <button type="button" className={`${ghost} ${standalone ? '!px-2 !py-1' : ''}`} disabled={busyKey === keyOf(row)} onClick={() => remove(row)}>
                             {row.proposalId ? 'Tirar da lista' : 'Excluir'}
                           </button>
                         ) : null}
