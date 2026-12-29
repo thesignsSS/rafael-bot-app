@@ -26,10 +26,12 @@ type Props = {
   row: ControlRow
   statuses: string[]
   deadline: Deadline
+  /** Aba separada: colunas mais estreitas, para caber mais na tela. */
+  dense?: boolean
   onSave: (value: ControlValue) => Promise<boolean>
 }
 
-export function ControleCell({ column, row, statuses, deadline, onSave }: Props) {
+export function ControleCell({ column, row, statuses, deadline, dense = false, onSave }: Props) {
   const value = row.values[column.key] ?? null
   const isManual = row.manual.includes(column.key)
   const [draft, setDraft] = useState<string | null>(null)
@@ -55,7 +57,7 @@ export function ControleCell({ column, row, statuses, deadline, onSave }: Props)
       <select
         aria-label={label}
         title="Muda a etapa da proposta"
-        className={`${className} min-w-[12rem] font-semibold`}
+        className={`${className} ${dense ? 'min-w-[11rem]' : 'min-w-[12rem]'} font-semibold`}
         disabled={isSaving}
         value={String(value ?? '')}
         onChange={(event) => void save(event.target.value)}
@@ -70,7 +72,13 @@ export function ControleCell({ column, row, statuses, deadline, onSave }: Props)
   }
 
   if (!column.editable) {
-    return <span className="block whitespace-nowrap px-2 py-1.5">{formatCell(column, value)}</span>
+    const text = formatCell(column, value)
+    const width = !dense ? '' : column.key === 'nome' ? 'max-w-[13rem]' : column.key === 'corretor' ? 'max-w-[8rem]' : ''
+    return (
+      <span className={`block truncate whitespace-nowrap px-2 py-1.5 ${width}`} title={width ? text : undefined}>
+        {text}
+      </span>
+    )
   }
 
   if (column.type === 'yesno' || column.type === 'status') {
@@ -79,7 +87,7 @@ export function ControleCell({ column, row, statuses, deadline, onSave }: Props)
       <select
         aria-label={label}
         title={title}
-        className={`${className} ${column.type === 'status' ? 'min-w-[11rem]' : 'min-w-[5.5rem]'}`}
+        className={`${className} ${column.type === 'status' ? 'min-w-[11rem]' : dense ? 'min-w-[4rem]' : 'min-w-[5.5rem]'}`}
         disabled={isSaving}
         value={formatCell(column, value)}
         onChange={(event) => {
@@ -106,7 +114,7 @@ export function ControleCell({ column, row, statuses, deadline, onSave }: Props)
       type={column.type === 'date' ? 'date' : 'text'}
       inputMode={column.type === 'money' ? 'decimal' : undefined}
       maxLength={column.type === 'text' ? 500 : undefined}
-      className={`${className} ${column.type === 'money' ? 'min-w-[7rem] text-right' : column.type === 'date' ? 'min-w-[9rem]' : 'min-w-[11rem]'}`}
+      className={`${className} ${column.type === 'money' ? `${dense ? 'min-w-[6rem]' : 'min-w-[7rem]'} text-right` : column.type === 'date' ? (dense ? 'min-w-[7.5rem]' : 'min-w-[9rem]') : dense ? 'min-w-[9rem]' : 'min-w-[11rem]'}`}
       disabled={isSaving}
       value={draft ?? shown}
       onChange={(event) => setDraft(event.target.value)}

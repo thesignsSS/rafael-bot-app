@@ -54,6 +54,23 @@ export function matchesSearch(row: ControlRow, search: string) {
   return text.includes(wanted) || (digits.length >= 3 && String(row.values.cpf ?? '').includes(digits))
 }
 
+export const ZOOM_MIN = 0.3
+const ZOOM_MAX = 2
+
+/** Tamanho em que a tabela inteira cabe na largura (sem aumentar além do normal). */
+export function fitZoom(available: number, natural: number): number {
+  if (available <= 0 || natural <= 0) return 1
+  // Arredonda para baixo: um pixel a mais já faria aparecer a barra de rolagem.
+  return Math.min(1, Math.max(ZOOM_MIN, Math.floor((available / natural) * 100) / 100))
+}
+
+/** De 10 em 10%, a partir do múltiplo de 10 mais próximo naquela direção. */
+export function stepZoom(zoom: number, direction: 1 | -1): number {
+  const tenths = Math.round(zoom * 100) / 10
+  const next = direction > 0 ? Math.floor(tenths) + 1 : Math.ceil(tenths) - 1
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next / 10))
+}
+
 /** Meses do primeiro até o atual, do mais novo para o mais antigo. */
 export function controlMonths(first: string, today: string): string[] {
   const months: string[] = []

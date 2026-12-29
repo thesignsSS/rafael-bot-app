@@ -71,7 +71,8 @@ export function AppRoutes() {
             <Route path="/admin/falhas" element={<AdminFalhasPage />} />
             <Route path="/marketing/imoveis" element={<MarketingPage />} />
           </Route>
-          {/* Aba separada da sala dos agentes: sem menu, em tela cheia. */}
+          {/* Abas separadas (controle e sala dos agentes): sem menu, em tela cheia. */}
+          <Route path="/admin/controle/tela" element={<ControlePage standalone />} />
           <Route path="/admin/agentes/tela" element={<AdminAgentesPage standalone />} />
         </Route>
   

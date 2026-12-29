@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ControlColumn, ControlRow } from '../src/pages/controle/controleApi'
-import { controlMonths, deadlineOf, formatCell, matchesSearch, toExcelCsv } from '../src/pages/controle/controleUtils'
+import { controlMonths, deadlineOf, fitZoom, formatCell, matchesSearch, stepZoom, toExcelCsv } from '../src/pages/controle/controleUtils'
 
 const row = (values: ControlRow['values']): ControlRow => ({
   controlId: null,
@@ -35,6 +35,15 @@ describe('controle', () => {
     expect(formatCell(column('cpf', 'text'), '01234567890')).toBe('012.345.678-90')
     expect(formatCell(column('etapa', 'stage'), 'aguardando_reserva')).toBe('Aguardando Reserva')
     expect(formatCell(column('restricao', 'text'), null)).toBe('')
+  })
+
+  it('tamanho da tabela: cabe na largura e muda de 10 em 10%', () => {
+    expect(fitZoom(1900, 2500)).toBe(0.76)
+    expect(fitZoom(1900, 1500)).toBe(1)
+    expect(fitZoom(300, 3000)).toBe(0.3)
+    expect(fitZoom(0, 0)).toBe(1)
+    expect([stepZoom(0.76, -1), stepZoom(0.76, 1), stepZoom(0.7, -1), stepZoom(0.7, 1)]).toEqual([0.7, 0.8, 0.6, 0.8])
+    expect([stepZoom(0.3, -1), stepZoom(2, 1)]).toEqual([0.3, 2])
   })
 
   it('busca sem acento, por CPF e por proposta', () => {
