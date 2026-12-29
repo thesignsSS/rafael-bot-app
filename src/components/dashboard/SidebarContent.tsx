@@ -155,6 +155,13 @@ export function SidebarContent({
         {isAdmin ? (
           <>
             <SidebarNavItem
+              icon="table_view"
+              label="Controle"
+              to="/admin/controle"
+              onNavigate={onNavigate}
+              isCollapsed={isCollapsed}
+            />
+            <SidebarNavItem
               icon="manage_accounts"
               label="Gerenciar Perfis"
               to="/admin"

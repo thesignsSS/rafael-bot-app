@@ -11,6 +11,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/convites': 'Convites',
   '/perfil': 'Meu Perfil',
   '/admin': 'Gerenciar Perfis',
+  '/admin/controle': 'Controle',
   '/admin/whatsapp': 'Bot do WhatsApp',
 }
 const DASHBOARD_SIDEBAR_COLLAPSED_STORAGE_KEY = 'dashboard-sidebar-collapsed'
