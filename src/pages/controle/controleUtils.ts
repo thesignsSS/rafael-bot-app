@@ -54,6 +54,20 @@ export function matchesSearch(row: ControlRow, search: string) {
   return text.includes(wanted) || (digits.length >= 3 && String(row.values.cpf ?? '').includes(digits))
 }
 
+export type DateOrder = 'asc' | 'desc'
+
+/** Pela data da linha; no mesmo dia, pelo número da proposta. Sem data fica sempre no fim. */
+export function sortByDate(rows: ControlRow[], order: DateOrder): ControlRow[] {
+  const direction = order === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    const [first, second] = [String(a.values.data ?? ''), String(b.values.data ?? '')]
+    if (!first || !second) return Number(!first) - Number(!second)
+    const byDate = first.localeCompare(second)
+    const byCode = (a.proposalCode ?? '').localeCompare(b.proposalCode ?? '', 'pt-BR', { numeric: true })
+    return direction * (byDate || byCode)
+  })
+}
+
 export const ZOOM_MIN = 0.3
 const ZOOM_MAX = 2
 

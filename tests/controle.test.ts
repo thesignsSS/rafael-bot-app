@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ControlColumn, ControlRow } from '../src/pages/controle/controleApi'
-import { controlMonths, deadlineOf, fitZoom, formatCell, matchesSearch, stepZoom, toExcelCsv } from '../src/pages/controle/controleUtils'
+import { controlMonths, deadlineOf, fitZoom, formatCell, matchesSearch, sortByDate, stepZoom, toExcelCsv } from '../src/pages/controle/controleUtils'
 
 const row = (values: ControlRow['values']): ControlRow => ({
   controlId: null,
@@ -44,6 +44,15 @@ describe('controle', () => {
     expect(fitZoom(0, 0)).toBe(1)
     expect([stepZoom(0.76, -1), stepZoom(0.76, 1), stepZoom(0.7, -1), stepZoom(0.7, 1)]).toEqual([0.7, 0.8, 0.6, 0.8])
     expect([stepZoom(0.3, -1), stepZoom(2, 1)]).toEqual([0.3, 2])
+  })
+
+  it('ordena pela data nos dois sentidos, com quem não tem data no fim', () => {
+    const line = (proposalCode: string | null, data: string | null) =>
+      ({ controlId: null, proposalId: proposalCode, proposalCode, manual: [], values: { data } }) as ControlRow
+    const rows = [line('PROP-100', '2026-12-02'), line(null, null), line('PROP-99', '2026-12-02'), line('PROP-7', '2026-11-30')]
+    const codes = (order: 'asc' | 'desc') => sortByDate(rows, order).map((row) => row.proposalCode)
+    expect(codes('asc')).toEqual(['PROP-7', 'PROP-99', 'PROP-100', null])
+    expect(codes('desc')).toEqual(['PROP-100', 'PROP-99', 'PROP-7', null])
   })
 
   it('busca sem acento, por CPF e por proposta', () => {

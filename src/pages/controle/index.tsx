@@ -32,6 +32,8 @@ import {
   monthLabel,
   officeToday,
   toExcelCsv,
+  sortByDate,
+  type DateOrder,
 } from './controleUtils'
 import { useTableZoom } from './useTableZoom'
 
@@ -67,6 +69,7 @@ export default function ControlePage({ standalone = false }: ControlePageProps) 
   const [status, setStatus] = useState('')
   const [stage, setStage] = useState('')
   const [broker, setBroker] = useState('')
+  const [dateOrder, setDateOrder] = useState<DateOrder>('asc')
   const [onlyDeadlines, setOnlyDeadlines] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
   const [busyKey, setBusyKey] = useState<string | null>(null)
@@ -101,13 +104,16 @@ export default function ControlePage({ standalone = false }: ControlePageProps) 
   const rows = useMemo(() => list?.rows ?? [], [list])
   const options = (key: string) =>
     [...new Set(rows.map((row) => String(row.values[key] ?? '')).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-  const shown = rows.filter(
-    (row) =>
-      matchesSearch(row, search) &&
-      (!status || row.values.status === status) &&
-      (!stage || row.values.etapa === stage) &&
-      (!broker || row.values.corretor === broker) &&
-      (kind !== 'used' || !onlyDeadlines || hasDeadline(row, today)),
+  const shown = sortByDate(
+    rows.filter(
+      (row) =>
+        matchesSearch(row, search) &&
+        (!status || row.values.status === status) &&
+        (!stage || row.values.etapa === stage) &&
+        (!broker || row.values.corretor === broker) &&
+        (kind !== 'used' || !onlyDeadlines || hasDeadline(row, today)),
+    ),
+    dateOrder,
   )
 
   const { boxRef, zoom, isFit, change, fit } = useTableZoom(
@@ -318,6 +324,15 @@ export default function ControlePage({ standalone = false }: ControlePageProps) 
             Só vencidos ou perto de vencer
           </label>
         )}
+        <select
+          className={input}
+          aria-label="Ordem por data"
+          value={dateOrder}
+          onChange={(event) => setDateOrder(event.target.value as DateOrder)}
+        >
+          <option value="asc">Data crescente (mais antigas primeiro)</option>
+          <option value="desc">Data decrescente (mais novas primeiro)</option>
+        </select>
         <select className={input} aria-label="Etapa" value={stage} onChange={(event) => setStage(event.target.value)}>
           <option value="">Todas as etapas</option>
           {options('etapa').map((item) => (
