@@ -15,6 +15,8 @@ export type ProposalListItem = {
   createdAt: string
   documentsCount: number
   status?: ProposalStatus
+  /** Só nas pendentes. */
+  pendingReason?: string
 }
 
 export type ProposalsListResponse = {

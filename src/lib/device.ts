@@ -3,6 +3,20 @@ import { useSyncExternalStore } from 'react'
 /** Celular ou tablet: o dedo é o jeito principal de apontar. Notebook com tela de toque não entra. */
 export const isTouchDevice = () => window.matchMedia('(pointer: coarse)').matches
 
+const smallTouchScreen = '(pointer: coarse) and (max-width: 1023px)'
+
+/** Celular ou tablet em pé; acompanha quando a pessoa vira o aparelho. */
+export function useIsSmallTouchScreen(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      const media = window.matchMedia(smallTouchScreen)
+      media.addEventListener('change', listener)
+      return () => media.removeEventListener('change', listener)
+    },
+    () => window.matchMedia(smallTouchScreen).matches,
+  )
+}
+
 export const isAndroid = () => /android/i.test(navigator.userAgent)
 
 /** O site já foi aberto pelo ícone instalado no celular. */

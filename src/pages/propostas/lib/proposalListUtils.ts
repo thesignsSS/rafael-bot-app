@@ -1,3 +1,14 @@
+import { orderForReceiving } from '../../receber/receberUtils'
+import type { ProposalListItem } from '../types/proposal-list-item'
+import { normalizeProposalStatus } from '../types/proposal-status'
+
+/** Cartões do celular: primeiro as pendentes, que esperam o corretor; depois as outras, da mais nova para a mais antiga. */
+export function splitPending(items: ProposalListItem[]) {
+  const ordered = orderForReceiving(items)
+  const isPending = (item: ProposalListItem) => normalizeProposalStatus(item.status) === 'pendente'
+  return { pending: ordered.filter(isPending), others: ordered.filter((item) => !isPending(item)) }
+}
+
 export const formatProposalId = (id: string) => `#${id}`
 
 export const formatCreatedAt = (isoDate: string) => {
