@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { COMMENT_FIELD_ID } from '../../lib/proposalDetailUtils'
 import { getProfileAvatarUrl } from '../../../../lib/profile-avatar'
 import type { ProposalComment } from '../../types/proposal-detail'
 
@@ -177,6 +178,7 @@ export function ProposalCommentsSection({
       {canAddComment ? (
         <div className="mt-5 rounded-xl border border-outline-variant bg-surface-container-low p-4">
           <textarea
+            id={COMMENT_FIELD_ID}
             value={commentDraft}
             onChange={(event) => onCommentDraftChange(event.target.value)}
             rows={4}

@@ -1,6 +1,6 @@
 import { INFORMAL_INCOME_KEY, INFORMAL_START_KEY, readFormText } from '../../home/lib/informalIncome'
 import { useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../contexts/auth-context'
 import { useNotifications } from '../../../hooks/useNotifications'
@@ -12,7 +12,8 @@ import {
   buildProposalAssistantContext,
   buildProposalOperationalGuide,
 } from '../lib/proposalOperationalGuide'
-import { filterProposalDocumentsExcludingIncomeValidation } from '../lib/proposalDetailUtils'
+import { useIsSmallTouchScreen } from '../../../lib/device'
+import { COMMENT_FIELD_ID, filterProposalDocumentsExcludingIncomeValidation } from '../lib/proposalDetailUtils'
 import { DeleteProposalModal } from '../components/detail/DeleteProposalModal'
 import { PendingReasonModal } from '../components/detail/PendingReasonModal'
 import { PendingDocumentsUploadModal } from '../components/detail/PendingDocumentsUploadModal'
@@ -31,6 +32,7 @@ import { ProposalGuestsSection } from '../components/detail/ProposalGuestsSectio
 import { ProposalIncomeValidationForm } from '../components/detail/ProposalIncomeValidationForm'
 import { ProposalInfoField } from '../components/detail/ProposalInfoField'
 import { ProposalOperationalGuideCard } from '../components/detail/ProposalOperationalGuideCard'
+import { ProposalMobileBar } from '../components/detail/ProposalMobileBar'
 import { ProposalPropertyCard } from '../components/detail/ProposalPropertyCard'
 import { RemoveProposalGuestModal } from '../components/detail/RemoveProposalGuestModal'
 import { ProposalStatusControl } from '../components/detail/ProposalStatusControl'
@@ -153,6 +155,14 @@ export default function ProposalDetailPage() {
     useState(false)
   const [isIncomeValidationTransitionModalOpen, setIsIncomeValidationTransitionModalOpen] =
     useState(false)
+  const isSmallTouchScreen = useIsSmallTouchScreen()
+  const [isMobileUploadOpen, setIsMobileUploadOpen] = useState(false)
+  const mobileUpload =
+    activeMainTab === 'seller_documents'
+      ? ({ scope: 'seller', title: 'Documentos do vendedor' } as const)
+      : activeMainTab === 'property_documents'
+        ? ({ scope: 'property', title: 'Documentos do imóvel' } as const)
+        : ({ scope: 'proposal', title: 'Documentos da proposta' } as const)
   const normalizedStatus = normalizeProposalStatus(proposal?.status)
   const commentsForScope = (scope: ProposalCommentScope) =>
     proposal?.comments.filter((comment) => comment.scope === scope) ?? []
@@ -308,6 +318,18 @@ export default function ProposalDetailPage() {
     }
   }, [assistantProposalContext])
 
+  const goToCommentField = () => {
+    // Desenha a aba antes: o celular só abre o teclado se o campo for focado no mesmo toque.
+    flushSync(() => {
+      if (activeMainTab === 'dados_proposta') {
+        setActiveProposalSectionTab('comentarios')
+      }
+    })
+    const field = document.getElementById(COMMENT_FIELD_ID)
+    field?.focus({ preventScroll: true })
+    field?.scrollIntoView({ block: 'center' })
+  }
+
   if (status === 'loading' || !proposal) {
     if (status === 'error') {
       return (
@@ -368,6 +390,21 @@ export default function ProposalDetailPage() {
         isSaving={false}
         onClose={closePendingDocumentsModal}
         onSave={stagePendingDocuments}
+      />
+
+      <PendingDocumentsUploadModal
+        isOpen={isMobileUploadOpen}
+        isSaving={isUpdatingDocuments}
+        title={mobileUpload.title}
+        description="Escolha os arquivos e toque em Enviar."
+        saveLabel="Enviar"
+        savingLabel="Enviando..."
+        onClose={() => setIsMobileUploadOpen(false)}
+        onSave={async (files) => {
+          const isSent = await addDocuments(files, mobileUpload.scope)
+          if (isSent) setIsMobileUploadOpen(false)
+          return isSent
+        }}
       />
 
       <DeleteProposalModal
@@ -885,7 +922,9 @@ export default function ProposalDetailPage() {
           proposal={proposal}
           history={commentsForScope('email')}
           onSent={refetch}
-          onUploadAttachment={(files) => addDocuments(files, 'email')}
+          onUploadAttachment={async (files) => {
+            await addDocuments(files, 'email')
+          }}
           onDownloadAttachment={downloadDocument}
         />
       ) : (
@@ -919,6 +958,21 @@ export default function ProposalDetailPage() {
           />
         )
       )}
+
+      {/* Na validação de renda e na edição, a tela já tem os próprios botões. */}
+      {isSmallTouchScreen && !isEditing && activeMainTab !== 'validacao_renda' ? (
+        <ProposalMobileBar
+          isBusy={isUpdatingDocuments || isSavingStatus}
+          readyDocuments={pendingDocumentsDraft.length}
+          onResend={canResendForAnalysis ? () => void resendForAnalysis() : undefined}
+          onSendDocument={
+            canBrokerHandlePending && activeMainTab === 'dados_proposta'
+              ? openPendingDocumentsModal
+              : () => setIsMobileUploadOpen(true)
+          }
+          onComment={goToCommentField}
+        />
+      ) : null}
 
       {isIncomeValidationTransitionModalOpen
         ? createPortal(

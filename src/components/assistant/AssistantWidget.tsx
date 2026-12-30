@@ -236,7 +236,7 @@ export function AssistantWidget() {
       <button
         type="button"
         onClick={() => setIsOpen((current) => !current)}
-        className="fixed right-4 bottom-4 z-40 flex h-16 w-16 items-center justify-center rounded-full bg-primary text-on-primary shadow-[0px_18px_45px_rgba(0,74,198,0.3)] transition-all hover:scale-105 hover:bg-primary-container sm:right-6 sm:bottom-6"
+        className={`botao-flutuante ${isOpen ? '' : 'some-ao-digitar'} fixed right-4 bottom-4 z-40 flex h-16 w-16 items-center justify-center rounded-full bg-primary text-on-primary shadow-[0px_18px_45px_rgba(0,74,198,0.3)] transition-all hover:scale-105 hover:bg-primary-container sm:right-6 sm:bottom-6`}
         aria-label={isOpen ? 'Fechar assistente' : 'Abrir assistente'}
       >
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary-container text-on-primary-container">
@@ -245,7 +245,7 @@ export function AssistantWidget() {
       </button>
 
       {isOpen ? (
-        <div className="fixed right-4 bottom-24 z-40 w-[calc(100vw-2rem)] max-w-[344px] overflow-hidden rounded-[24px] border border-outline-variant bg-surface-container-lowest shadow-[0px_20px_56px_rgba(19,27,46,0.18)] sm:right-6 sm:bottom-26 sm:max-w-[356px]">
+        <div className="janela-assistente fixed right-4 bottom-24 z-40 w-[calc(100vw-2rem)] max-w-[344px] overflow-hidden rounded-[24px] border border-outline-variant bg-surface-container-lowest shadow-[0px_20px_56px_rgba(19,27,46,0.18)] sm:right-6 sm:bottom-26 sm:max-w-[356px]">
           <div className="bg-[linear-gradient(135deg,rgba(0,74,198,0.98),rgba(37,99,235,0.88))] px-4 py-3.5 text-on-primary">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/16 text-on-primary backdrop-blur-sm">
