@@ -1,6 +1,6 @@
 import { INFORMAL_INCOME_KEY, INFORMAL_START_KEY, monthToCaixaDate } from '../lib/informalIncome'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '../../../contexts/auth-context'
 import { formatBrazilianPhone, formatCpf } from '../../../lib/phone'
@@ -8,6 +8,7 @@ import { isTouchDevice } from '../../../lib/device'
 import { readDeviceFiles, saveDraftFiles } from '../../../lib/deviceFiles'
 import { supabase } from '../../../lib/supabase'
 import { clearProposalDraft, draftClientName, readProposalDraft, writeProposalDraft } from '../lib/proposalDraft'
+import { toProposalStep } from '../lib/proposalSteps'
 import { fileKey } from '../lib/proposalUtils'
 import {
   isSupportedFile,
@@ -40,6 +41,7 @@ type ProposalFormDraft = {
   additionalInfo: string
   informalIncome?: string
   informalStartMonth?: string
+  step?: number
 }
 
 export function useProposalForm() {
@@ -67,6 +69,17 @@ export function useProposalForm() {
   const [areDraftFilesLoaded, setAreDraftFilesLoaded] = useState(false)
   const hasHydratedDraftRef = useRef(false)
   const cityCombobox = useCityCombobox(propertyState)
+
+  // Etapa no celular. Fica no endereço para o "voltar" do aparelho ir à etapa anterior.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const step = toProposalStep(searchParams.get('etapa'))
+  const goToStep = useCallback(
+    (next: number, options?: { replace?: boolean }) => {
+      setSearchParams(next === 1 ? {} : { etapa: String(next) }, options)
+      window.scrollTo(0, 0)
+    },
+    [setSearchParams],
+  )
 
   const handleClientCpfChange = useCallback(
     (value: string) => {
@@ -185,7 +198,7 @@ export function useProposalForm() {
   const startOver = useCallback(async () => {
     if (!window.confirm('Apagar os dados e os anexos desta proposta que ainda não foi enviada?')) return
     await clearProposalDraft().catch(() => undefined)
-    window.location.reload()
+    window.location.assign('/')
   }, [])
 
   const { validateCity, validateState } = cityCombobox
@@ -205,6 +218,8 @@ export function useProposalForm() {
 
     if (isTouchDevice() && draftClientName(storedDraft) !== null) {
       setIsContinuingDraft(true)
+      // O aplicativo pode ter sido fechado no meio: volta na etapa em que a pessoa estava.
+      if (!searchParams.has('etapa')) goToStep(toProposalStep(storedDraft.step), { replace: true })
     }
 
     try {
@@ -270,7 +285,7 @@ export function useProposalForm() {
     } catch {
       void clearProposalDraft()
     }
-  }, [cityCombobox])
+  }, [cityCombobox, goToStep, searchParams])
 
   useEffect(() => {
     if (!hasHydratedDraftRef.current) {
@@ -290,6 +305,7 @@ export function useProposalForm() {
       additionalInfo,
       informalIncome,
       informalStartMonth,
+      step,
     }
 
     writeProposalDraft(draft)
@@ -306,6 +322,7 @@ export function useProposalForm() {
     propertyState,
     propertyType,
     selectedBank,
+    step,
   ])
 
   const handleSubmit = useCallback(async () => {
@@ -492,6 +509,8 @@ export function useProposalForm() {
     setInformalStartMonth,
     isSubmitting,
     isContinuingDraft,
+    step,
+    goToStep,
     startOver,
     clientLabel,
     emailLabel,
