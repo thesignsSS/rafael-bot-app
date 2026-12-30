@@ -27,6 +27,7 @@ import { ProposalDocumentPreviewModal } from '../components/detail/ProposalDocum
 import { ProposalEmailSection } from '../components/detail/ProposalEmailSection'
 import { ProposalCaixaRegistrationSection } from '../components/detail/ProposalCaixaRegistrationSection'
 import { ProposalDocumentIssues } from '../components/detail/ProposalDocumentIssues'
+import { ProposalItbiFolderSection } from '../components/detail/ProposalItbiFolderSection'
 import { ProposalItbiSection } from '../components/detail/ProposalItbiSection'
 import { ProposalGuestsSection } from '../components/detail/ProposalGuestsSection'
 import { ProposalIncomeValidationForm } from '../components/detail/ProposalIncomeValidationForm'
@@ -126,6 +127,7 @@ export default function ProposalDetailPage() {
     downloadDocument,
     deleteDocument,
     viewDocument,
+    addDocumentsInPlace,
     openAllDocumentsPreview,
     closeDocumentPreview,
     addDocuments,
@@ -916,6 +918,12 @@ export default function ProposalDetailPage() {
             onOpenEmailTab={() => setActiveProposalSectionTab('email')}
           />
           <ProposalItbiSection proposalId={proposal.id} clientName={proposal.client.name} />
+          <ProposalItbiFolderSection
+            proposalId={proposal.id}
+            clientName={proposal.client.name}
+            onView={viewDocument}
+            onUpload={addDocumentsInPlace}
+          />
         </div>
       ) : activeProposalSectionTab === 'email' && isAdmin ? (
         <ProposalEmailSection
