@@ -1,3 +1,4 @@
+import { lightPhoto } from '../../../lib/lightPhotos'
 import type {
   FormSubmissionDocument,
   SubmitFormPayload,
@@ -25,12 +26,15 @@ export async function fileToBase64(file: File): Promise<string> {
 export async function filesToSubmissionDocuments(
   files: File[],
 ): Promise<FormSubmissionDocument[]> {
-  return Promise.all(
-    files.map(async (file) => ({
+  const documents: FormSubmissionDocument[] = []
+  // Uma de cada vez: várias fotos abertas juntas estouram a memória do celular.
+  for (const file of files) {
+    documents.push({
       filename: file.name,
-      contentBase64: await fileToBase64(file),
-    })),
-  )
+      contentBase64: await fileToBase64(await lightPhoto(file)),
+    })
+  }
+  return documents
 }
 
 export async function submitProposalToBot(payload: SubmitFormPayload) {

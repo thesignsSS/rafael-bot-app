@@ -111,7 +111,8 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
   }
 
   return (
-    <div ref={containerRef} className="relative">
+    // Tela estreita: a janela se prende ao cabeçalho inteiro, e não ao sino, para não sair pela esquerda.
+    <div ref={containerRef} className="sm:relative">
       <button
         type="button"
         onClick={() => setIsOpen((current) => !current)}
@@ -130,7 +131,7 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
       </button>
 
       {isOpen ? (
-        <div className="absolute right-0 top-[calc(100%+8px)] z-30 w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-[0px_20px_40px_rgba(19,27,46,0.16)]">
+        <div className="absolute inset-x-4 top-[calc(100%+8px)] z-30 overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-[0px_20px_40px_rgba(19,27,46,0.16)] sm:left-auto sm:right-0 sm:w-[380px]">
           <div className="flex items-center justify-between border-b border-outline-variant px-4 py-3">
             <div>
               <h3 className="text-label-md font-semibold text-on-surface">
@@ -153,7 +154,7 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
             ) : null}
           </div>
 
-          <div className="max-h-[372px] overflow-y-auto">
+          <div className="max-h-[372px] overflow-y-auto pointer-coarse:max-h-[min(372px,60dvh)]">
             {isLoading ? (
               <div className="px-4 py-6 text-body-md text-on-surface-variant">
                 Carregando notificações...
