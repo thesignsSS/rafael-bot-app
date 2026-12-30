@@ -141,3 +141,6 @@ export function filterProposalDocumentsByScope(
 ) {
   return documents.filter((document) => document.documentScope === scope)
 }
+
+/** Campo de comentário da tela, para o botão "Comentar" do celular chegar nele. */
+export const COMMENT_FIELD_ID = 'comentario-da-proposta'

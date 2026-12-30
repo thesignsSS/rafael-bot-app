@@ -992,3 +992,34 @@
     font-size: 16px !important;
   }
 }
+
+/* Celular: botões de chat menores, acima da barra da proposta e fora do caminho de quem digita. */
+@media (pointer: coarse) {
+  .botao-flutuante {
+    right: 0.75rem;
+    bottom: calc(var(--barra-celular, 0px) + 0.75rem);
+    width: 3rem;
+    height: 3rem;
+  }
+
+  .botao-flutuante > span:first-child {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .botao-chat {
+    bottom: calc(var(--barra-celular, 0px) + 4.25rem);
+  }
+
+  .janela-assistente {
+    bottom: calc(var(--barra-celular, 0px) + 4.25rem);
+  }
+
+  .janela-chat {
+    bottom: calc(var(--barra-celular, 0px) + 7.75rem);
+  }
+
+  body:has(:is(textarea, input:not([type='checkbox'], [type='radio'], [type='file'])):focus) .some-ao-digitar {
+    display: none;
+  }
+}

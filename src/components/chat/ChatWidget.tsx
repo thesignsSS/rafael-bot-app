@@ -725,7 +725,7 @@ export function ChatWidget() {
             void loadDirectoryData()
           }
         }}
-        className="fixed right-4 bottom-24 z-40 flex h-16 w-16 items-center justify-center rounded-full bg-surface-container-lowest text-primary shadow-[0px_18px_45px_rgba(15,23,42,0.16)] transition-all hover:scale-105 hover:bg-surface-container sm:right-6 sm:bottom-28"
+        className="botao-flutuante botao-chat some-ao-digitar fixed right-4 bottom-24 z-40 flex h-16 w-16 items-center justify-center rounded-full bg-surface-container-lowest text-primary shadow-[0px_18px_45px_rgba(15,23,42,0.16)] transition-all hover:scale-105 hover:bg-surface-container sm:right-6 sm:bottom-28"
         aria-label="Abrir chat interno"
       >
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
@@ -739,7 +739,7 @@ export function ChatWidget() {
       </button>
 
       {isDirectoryOpen ? (
-        <div className="fixed right-4 bottom-44 z-40 w-[calc(100vw-2rem)] max-w-[360px] overflow-hidden rounded-[28px] border border-outline-variant bg-surface-container-lowest shadow-[0px_24px_80px_rgba(19,27,46,0.18)] sm:right-6 sm:bottom-48">
+        <div className="janela-chat fixed right-4 bottom-44 z-40 w-[calc(100vw-2rem)] max-w-[360px] overflow-hidden rounded-[28px] border border-outline-variant bg-surface-container-lowest shadow-[0px_24px_80px_rgba(19,27,46,0.18)] sm:right-6 sm:bottom-48">
           <div className="bg-[linear-gradient(135deg,rgba(0,74,198,0.98),rgba(37,99,235,0.88))] px-5 py-4 text-on-primary">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -842,7 +842,7 @@ export function ChatWidget() {
       ) : null}
 
       {activeConversation ? (
-        <div className="fixed right-4 bottom-44 z-40 flex w-[calc(100vw-2rem)] max-w-[340px] flex-col overflow-hidden rounded-[24px] border border-outline-variant bg-surface-container-lowest shadow-[0px_22px_64px_rgba(19,27,46,0.16)] sm:right-6 sm:bottom-48 sm:max-w-[352px]">
+        <div className="janela-chat fixed right-4 bottom-44 z-40 flex w-[calc(100vw-2rem)] max-w-[340px] flex-col overflow-hidden rounded-[24px] border border-outline-variant bg-surface-container-lowest shadow-[0px_22px_64px_rgba(19,27,46,0.16)] sm:right-6 sm:bottom-48 sm:max-w-[352px]">
           <div className="bg-[linear-gradient(135deg,rgba(0,74,198,0.98),rgba(37,99,235,0.88))] px-4 py-3.5 text-on-primary">
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">

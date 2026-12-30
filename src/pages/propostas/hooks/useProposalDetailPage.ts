@@ -608,9 +608,9 @@ export function useProposalDetailPage() {
   }, [allProposalDocuments.length, proposal?.id])
 
   const addDocuments = useCallback(
-    async (selectedFiles: File[], documentScope: ProposalDocumentScope = 'proposal') => {
+    async (selectedFiles: File[], documentScope: ProposalDocumentScope = 'proposal'): Promise<boolean> => {
       if (selectedFiles.length === 0) {
-        return
+        return false
       }
 
       try {
@@ -632,12 +632,14 @@ export function useProposalDetailPage() {
             ? 'Documento enviado com sucesso.'
             : `${selectedFiles.length} documentos enviados com sucesso.`,
         )
+        return true
       } catch (uploadError) {
         toast.error(
           uploadError instanceof Error
             ? uploadError.message
             : 'Não foi possível enviar os documentos.',
         )
+        return false
       } finally {
         setIsUpdatingDocuments(false)
       }

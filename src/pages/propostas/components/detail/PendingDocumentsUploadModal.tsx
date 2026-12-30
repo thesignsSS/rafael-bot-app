@@ -7,7 +7,12 @@ type PendingDocumentsUploadModalProps = {
   isOpen: boolean
   isSaving: boolean
   onClose: () => void
-  onSave: (files: File[]) => void | Promise<void>
+  /** Devolver false mantém a janela e os arquivos escolhidos, para tentar de novo. */
+  onSave: (files: File[]) => void | Promise<void | boolean>
+  title?: string
+  description?: string
+  saveLabel?: string
+  savingLabel?: string
 }
 
 const supportedExtensions = ['PDF', 'JPG', 'JPEG', 'PNG']
@@ -35,6 +40,10 @@ export function PendingDocumentsUploadModal({
   isSaving,
   onClose,
   onSave,
+  title = 'Enviar documentação pendente',
+  description = 'Adicione os arquivos que faltavam e confirme para deixá-los prontos na aba de comentários antes do reenvio.',
+  saveLabel = 'Adicionar à pendência',
+  savingLabel = 'Salvando...',
 }: PendingDocumentsUploadModalProps) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [isDragging, setIsDragging] = useState(false)
@@ -86,7 +95,10 @@ export function PendingDocumentsUploadModal({
       return
     }
 
-    await onSave(selectedFiles)
+    if ((await onSave(selectedFiles)) === false) {
+      return
+    }
+
     setSelectedFiles([])
     setIsDragging(false)
   }
@@ -97,11 +109,10 @@ export function PendingDocumentsUploadModal({
         <div className="flex items-start justify-between gap-4">
           <div>
             <h3 className="text-headline-md font-semibold text-on-surface">
-              Enviar documentação pendente
+              {title}
             </h3>
             <p className="mt-2 text-body-md text-on-surface-variant">
-              Adicione os arquivos que faltavam e confirme para deixá-los
-              prontos na aba de comentários antes do reenvio.
+              {description}
             </p>
           </div>
 
@@ -224,7 +235,7 @@ export function PendingDocumentsUploadModal({
             disabled={isSaving || selectedFiles.length === 0}
             className="rounded-lg bg-primary px-4 py-2 text-label-md font-semibold text-on-primary transition-all hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isSaving ? 'Salvando...' : 'Adicionar à pendência'}
+            {isSaving ? savingLabel : saveLabel}
           </button>
         </div>
       </div>
