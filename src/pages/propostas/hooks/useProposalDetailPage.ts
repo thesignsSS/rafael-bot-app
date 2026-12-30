@@ -28,6 +28,7 @@ import {
   renameProposalDocument,
   updateProposal,
   updateProposalStatus,
+  fetchProposalDetail,
   uploadProposalDocuments,
   viewProposalDocument,
 } from '../lib/proposalsApi'
@@ -647,6 +648,18 @@ export function useProposalDetailPage() {
     [canBrokerHandlePending, refetch, requireProposalContext],
   )
 
+  /** Anexa sem recarregar a página: usado pela pasta do ITBI, que continua aberta. */
+  const addDocumentsInPlace = useCallback(
+    async (selectedFiles: File[], documentScope: ProposalDocumentScope): Promise<void> => {
+      const context = requireProposalContext()
+      const documents = await filesToSubmissionDocuments(selectedFiles)
+      await uploadProposalDocuments(context.proposalId, context.brokerUserId, documents, documentScope)
+      const detail = await fetchProposalDetail(context.proposalId, context.brokerUserId)
+      updateProposalState(() => detail)
+    },
+    [requireProposalContext, updateProposalState],
+  )
+
   const generateShareLink = useCallback(async () => {
     if (!proposal?.isOwnedByCurrentUser) {
       toast.error('Somente o dono da proposta pode gerar o link de compartilhamento.')
@@ -986,6 +999,7 @@ export function useProposalDetailPage() {
     downloadDocument,
     deleteDocument,
     viewDocument,
+    addDocumentsInPlace,
     openAllDocumentsPreview,
     closeDocumentPreview,
     addDocuments,
