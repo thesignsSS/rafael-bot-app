@@ -50,3 +50,44 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(receive(event.request))
   }
 })
+
+/* Avisos na tela do celular (src/lib/pushNotices.ts liga e desliga). */
+self.addEventListener('push', (event) => {
+  let notice = {}
+  try {
+    notice = event.data?.json() ?? {}
+  } catch {
+    // Sem conteúdo legível, mostra o aviso genérico: o navegador exige mostrar algum.
+  }
+  event.waitUntil(
+    self.registration.showNotification(notice.title || 'Effectus', {
+      body: notice.body || 'Você tem um aviso novo.',
+      icon: '/icone-192.png',
+      // Aviso novo da mesma proposta fica no lugar do anterior, e toca de novo.
+      tag: notice.tag || 'effectus',
+      renotify: true,
+      data: { url: notice.url || '/propostas' },
+    }),
+  )
+})
+
+async function openNotice(path) {
+  const url = new URL(path, self.location.origin)
+  const target = url.origin === self.location.origin ? url.href : self.location.origin
+  const [open] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  if (open) {
+    try {
+      await open.focus()
+      await open.navigate(target)
+      return
+    } catch {
+      // Janela que não deixa trocar de página: abre outra.
+    }
+  }
+  await self.clients.openWindow(target)
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(openNotice(event.notification.data?.url || '/propostas'))
+})

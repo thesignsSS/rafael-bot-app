@@ -14,6 +14,7 @@ import {
 import { clearDeviceFiles } from '../lib/deviceFiles'
 import { supabase } from '../lib/supabase'
 import type { AuthChangeEvent } from '@supabase/supabase-js'
+import { stopPushOnSignOut } from '../lib/pushNotices'
 import { clearProposalDraft } from '../pages/home/lib/proposalDraft'
 
 const PROFILE_CACHE_STORAGE_PREFIX = 'effectus-current-user-profile:'
@@ -320,6 +321,8 @@ export function useAuthSession(): AuthContextValue {
 
     // O rascunho e os documentos guardados no celular são de quem está saindo.
     await Promise.all([clearProposalDraft(), clearDeviceFiles()]).catch(() => undefined)
+    // Antes de sair: o servidor só aceita desligar o aparelho de quem está logado.
+    await stopPushOnSignOut()
     await supabase.auth.signOut()
   }, [])
 

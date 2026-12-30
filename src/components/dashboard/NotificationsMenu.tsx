@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { useNotifications } from '../../hooks/useNotifications'
 import { CHAT_OPEN_EVENT } from '../../lib/chat'
 import type { CurrentUserProfile } from '../../lib/current-user-profile'
+import { refreshPush } from '../../lib/pushNotices'
 import { Icon } from '../ui/Icon'
+import { PushToggle } from './PushToggle'
 
 type NotificationsMenuProps = {
   currentUserProfile: CurrentUserProfile | null
@@ -32,6 +34,11 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
 
   const hasUnread = unreadCount > 0
   const visibleItems = useMemo(() => items, [items])
+  const userId = currentUserProfile?.id
+
+  useEffect(() => {
+    if (userId) refreshPush().catch(() => undefined)
+  }, [userId])
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -153,6 +160,8 @@ export function NotificationsMenu({ currentUserProfile }: NotificationsMenuProps
               </button>
             ) : null}
           </div>
+
+          <PushToggle />
 
           <div className="max-h-[372px] overflow-y-auto pointer-coarse:max-h-[min(372px,60dvh)]">
             {isLoading ? (
