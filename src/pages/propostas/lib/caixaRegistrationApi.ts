@@ -443,11 +443,29 @@ export function caixaStatusTone(status: CaixaRegistrationStatus): CaixaBadgeTone
 
 // ---- Tela ao vivo do robô ("Entrar no CAIXA Aqui") ----------------------
 
+/** Computador com o robô instalado. Só um (active) trabalha por vez. */
+export type CaixaRobotMachine = {
+  id: string
+  name: string
+  active: boolean
+  online: boolean
+  state: 'ready' | 'busy' | 'logged_out' | null
+  busy: boolean
+  operator: string | null
+  version: string | null
+  lastSeenAt: string | null
+}
+
 export type CaixaRobotLiveView = {
   frame: { image: string; width: number; height: number; updatedAt: string } | null
   operator: string | null
   robotConnected: boolean
   busy: boolean
+  /** Computador em uso e os outros. O servidor antigo não manda. */
+  machine?: { id: string; name: string } | null
+  /** Computador anterior, que ainda está terminando depois da troca. */
+  waitingFor?: string | null
+  machines?: CaixaRobotMachine[]
 }
 
 export type CaixaRobotLiveInput =
@@ -467,14 +485,35 @@ export async function fetchCaixaRobotLive(userId: string) {
 }
 
 /** Clique ou tecla do admin na janela do robô. Não fica guardado em lugar nenhum. */
-export async function sendCaixaRobotLiveInput(userId: string, input: CaixaRobotLiveInput) {
+export async function sendCaixaRobotLiveInput(userId: string, input: CaixaRobotLiveInput, machine?: string) {
   await parse(
     await fetch(apiUrl('/caixa-robot/live/input'), {
       method: 'POST',
       headers: headers(true),
-      body: JSON.stringify({ userId, input }),
+      // Vai junto o computador que está na tela: se outro admin trocar, a tecla é recusada.
+      body: JSON.stringify({ userId, input, machine }),
     }),
   )
+}
+
+async function postMachine(action: 'select' | 'rename', body: Record<string, string>) {
+  const data = await parse<{ live: CaixaRobotLiveView }>(
+    await fetch(apiUrl(`/caixa-machines/${action}`), {
+      method: 'POST',
+      headers: headers(true),
+      body: JSON.stringify(body),
+    }),
+  )
+  return data.live
+}
+
+/** Escolhe em qual computador o robô vai trabalhar. */
+export function selectRobotMachine(userId: string, machine: string) {
+  return postMachine('select', { userId, machine })
+}
+
+export function renameRobotMachine(userId: string, machine: string, name: string) {
+  return postMachine('rename', { userId, machine, name })
 }
 
 /** Dados do requerimento de ITBI: espelho da proposta (SIOPI) completado pelo Cadastro CAIXA. Só admin. */

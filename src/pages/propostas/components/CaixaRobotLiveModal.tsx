@@ -7,6 +7,8 @@ import {
   type CaixaRobotLiveInput,
   type CaixaRobotLiveView,
 } from '../lib/caixaRegistrationApi'
+import { describeLive } from '../lib/robotMachines'
+import { RobotMachinePicker } from './RobotMachinePicker'
 
 const SPECIAL_KEYS = ['Enter', 'Tab', 'Backspace', 'Escape', 'ArrowDown', 'ArrowUp'] as const
 type SpecialKey = (typeof SPECIAL_KEYS)[number]
@@ -49,17 +51,28 @@ export function CaixaRobotLiveModal({ userId, onClose }: { userId: string; onClo
     }
   }, [userId])
 
+  const machineId = live?.machine?.id
+  const machines = live?.machines ?? []
+
   const send = useCallback(
     async (input: CaixaRobotLiveInput) => {
       try {
-        await sendCaixaRobotLiveInput(userId, input)
+        await sendCaixaRobotLiveInput(userId, input, machineId)
         setError(null)
       } catch (sendError) {
         setError(sendError instanceof Error ? sendError.message : 'O robô não recebeu o comando.')
       }
     },
-    [userId],
+    [machineId, userId],
   )
+
+  // Trocou o computador: o que estava digitado (pode ser senha) não vai para a outra tela.
+  useEffect(() => {
+    if (flushTimer.current) window.clearTimeout(flushTimer.current)
+    flushTimer.current = null
+    pendingText.current = ''
+    setTyped('')
+  }, [machineId])
 
   // Letras digitadas direto na tela vão juntas (menos chamadas).
   const flushText = useCallback(() => {
@@ -118,16 +131,6 @@ export function CaixaRobotLiveModal({ userId, onClose }: { userId: string; onClo
     setTyped('')
   }
 
-  const status = !live
-    ? 'Conectando…'
-    : !live.robotConnected
-      ? 'Robô desligado: ligue o robô no computador dele.'
-      : live.busy
-        ? 'O robô está cadastrando; espere terminar para mexer na tela.'
-        : live.operator
-          ? `Logado no CAIXA Aqui como ${live.operator}.`
-          : 'Sem sessão: clique nos campos da tela e entre com o seu operador.'
-
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#131b2e]/55 p-2 backdrop-blur-[2px] sm:p-4"
@@ -147,7 +150,7 @@ export function CaixaRobotLiveModal({ userId, onClose }: { userId: string; onClo
             <h2 id="caixa-robot-live-title" className="text-headline-md font-semibold text-on-surface">
               Entrar no CAIXA Aqui
             </h2>
-            <p className="mt-1 text-body-sm text-on-surface-variant">{status}</p>
+            <p className="mt-1 text-body-sm text-on-surface-variant">{describeLive(live)}</p>
           </div>
           <button
             type="button"
@@ -160,6 +163,8 @@ export function CaixaRobotLiveModal({ userId, onClose }: { userId: string; onClo
         </header>
 
         <div className="overflow-y-auto p-3 sm:p-5">
+          {machines.length > 1 && <RobotMachinePicker userId={userId} machines={machines} onChange={setLive} />}
+
           <div
             tabIndex={0}
             onKeyDown={onScreenKeyDown}
