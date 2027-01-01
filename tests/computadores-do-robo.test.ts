@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CaixaRobotLiveView, CaixaRobotMachine } from '../src/pages/propostas/lib/caixaRegistrationApi'
-import { describeLive, describeMachine, hasOutdatedMachine } from '../src/pages/propostas/lib/robotMachines'
+import { describeLive, describeMachine, hasOutdatedMachine, installerFileName } from '../src/pages/propostas/lib/robotMachines'
 
 const machine = (over: Partial<CaixaRobotMachine> = {}): CaixaRobotMachine => ({
   id: 'a', name: 'PC-A', active: false, online: true, state: 'logged_out', busy: false, operator: null, version: '0.1.0+abc1234', lastSeenAt: null, ...over,
@@ -28,6 +28,11 @@ describe('computadores do robô', () => {
     const old = { frame: null, operator: null, robotConnected: true, busy: false }
     expect(describeLive(old)).toBe('Sem sessão: clique nos campos da tela e entre com o seu operador.')
     expect(describeLive({ ...old, robotConnected: false })).toBe('Robô desligado: ligue o robô no computador dele.')
+  })
+
+  it('o arquivo do instalador leva o nome do computador, sem acento nem símbolo', () => {
+    expect(installerFileName('PC da Recepção & Cia (2)')).toBe('Instalar-Robo-CAIXA-PC-da-Recepcao-Cia-2.bat')
+    expect(installerFileName('***')).toBe('Instalar-Robo-CAIXA.bat')
   })
 
   it('avisa só quando dois ligados têm versões diferentes', () => {
