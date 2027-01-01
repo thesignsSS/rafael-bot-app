@@ -15,7 +15,9 @@ import {
   applyIncidentSuggestion,
   setIncidentStatus,
 } from './lib/incidentsApi'
+import { FalhaNota } from './components/FalhaNota'
 import { FalhasSemanaReflexos } from './components/FalhasSemanaReflexos'
+import { resolveMany, selectedOnScreen } from './lib/falhasSelecao'
 
 type View = 'abertas' | 'resolvida' | 'ignorada' | 'todas'
 
@@ -83,6 +85,11 @@ export default function AdminFalhasPage() {
   const [isScanning, setIsScanning] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [summaryKey, setSummaryKey] = useState(0)
+  /** Falha com o campo de recado aberto, antes de resolver ou ignorar. */
+  const [closing, setClosing] = useState<{ id: string; status: 'resolvida' | 'ignorada' } | null>(null)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [isClosingMany, setIsClosingMany] = useState(false)
+  const [isSavingMany, setIsSavingMany] = useState(false)
 
   useDocumentTitle('Falhas do sistema | Effectus')
 
@@ -105,6 +112,40 @@ export default function AdminFalhasPage() {
 
   const shown = useMemo(() => (kind ? items.filter((item) => item.kind === kind) : items), [items, kind])
 
+  const openShown = useMemo(() => shown.filter((item) => OPEN_STATUSES.includes(item.status)), [shown])
+  const chosen = useMemo(() => selectedOnScreen(shown, selected), [shown, selected])
+
+  function clearSelection() {
+    setSelected(new Set())
+    setIsClosingMany(false)
+  }
+
+  function toggle(id: string) {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }
+
+  async function handleResolveMany(note: string) {
+    setIsSavingMany(true)
+    try {
+      const { done, failed, error } = await resolveMany(chosen, note, (item, diagnosis) =>
+        setIncidentStatus(userId, item.id, 'resolvida', diagnosis),
+      )
+      if (done) toast.success(`${done} ${done === 1 ? 'falha marcada como resolvida' : 'falhas marcadas como resolvidas'}.`)
+      if (failed.length) toast.error(`${failed.length} não foi possível marcar: ${error}`)
+      // As que falharam continuam marcadas, para tentar de novo.
+      setSelected(new Set(failed.map((item) => item.id)))
+      setIsClosingMany(false)
+      setSummaryKey((key) => key + 1)
+      await load()
+    } finally {
+      setIsSavingMany(false)
+    }
+  }
+
   async function handleScan() {
     setIsScanning(true)
     try {
@@ -122,16 +163,8 @@ export default function AdminFalhasPage() {
     }
   }
 
-  async function handleStatus(item: Incident, status: IncidentStatus) {
-    let diagnosis: string | undefined
-    if (status === 'resolvida' || status === 'ignorada') {
-      const note = window.prompt(
-        status === 'resolvida' ? 'O que resolveu? (opcional)' : 'Por que ignorar? (opcional)',
-        item.diagnosis ?? '',
-      )
-      if (note === null) return
-      diagnosis = note.trim() || undefined
-    }
+  async function handleStatus(item: Incident, status: IncidentStatus, note = '') {
+    const diagnosis = note.trim() || undefined
     setBusyId(item.id)
     try {
       const { reflex } = await setIncidentStatus(userId, item.id, status, diagnosis)
@@ -139,6 +172,7 @@ export default function AdminFalhasPage() {
       if (reflex) {
         toast.info('Reflexo novo: vocês ignoraram 3 iguais, então as próximas assim o sistema ignora sozinho.')
       }
+      setClosing(null)
       setSummaryKey((key) => key + 1)
       await load()
     } catch (error) {
@@ -198,7 +232,11 @@ export default function AdminFalhasPage() {
               type="button"
               role="tab"
               aria-selected={view === item.id}
-              onClick={() => setView(item.id)}
+              onClick={() => {
+                setView(item.id)
+                clearSelection()
+                setClosing(null)
+              }}
               className={`rounded-full px-4 py-2 text-label-md font-semibold transition-colors ${
                 view === item.id
                   ? 'bg-primary text-on-primary'
@@ -212,7 +250,10 @@ export default function AdminFalhasPage() {
         <select
           aria-label="Tipo de falha"
           value={kind}
-          onChange={(event) => setKind(event.target.value as IncidentKind | '')}
+          onChange={(event) => {
+            setKind(event.target.value as IncidentKind | '')
+            clearSelection()
+          }}
           className="ml-auto rounded-xl border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-sm text-on-surface"
         >
           <option value="">Todos os tipos</option>
@@ -222,6 +263,20 @@ export default function AdminFalhasPage() {
             </option>
           ))}
         </select>
+        {!isLoading && openShown.length > 0 ? (
+          <label className="flex w-full cursor-pointer items-center gap-2 border-t border-outline-variant pt-3 text-label-md font-semibold text-on-surface">
+            <input
+              type="checkbox"
+              className="h-5 w-5 accent-primary"
+              checked={chosen.length === openShown.length}
+              disabled={isSavingMany}
+              onChange={(event) =>
+                event.target.checked ? setSelected(new Set(openShown.map((item) => item.id))) : clearSelection()
+              }
+            />
+            Selecionar todas as abertas desta lista ({openShown.length})
+          </label>
+        ) : null}
       </section>
 
       {isLoading ? (
@@ -246,7 +301,17 @@ export default function AdminFalhasPage() {
 
             return (
               <li key={item.id} className={card}>
-                <div className="flex flex-wrap items-start gap-3">
+                <div className="flex items-start gap-3">
+                  {closed ? null : (
+                    <input
+                      type="checkbox"
+                      aria-label={`Selecionar: ${item.title}`}
+                      className="mt-1 h-5 w-5 shrink-0 cursor-pointer accent-primary"
+                      checked={selected.has(item.id)}
+                      disabled={isSavingMany}
+                      onChange={() => toggle(item.id)}
+                    />
+                  )}
                   <span className="material-symbols-outlined mt-0.5 text-primary" aria-hidden>
                     {kindInfo.icon}
                   </span>
@@ -321,6 +386,18 @@ export default function AdminFalhasPage() {
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-outline-variant pt-4">
+                  {closing?.id === item.id ? (
+                    <FalhaNota
+                      key={closing.status}
+                      question={closing.status === 'resolvida' ? 'O que resolveu?' : 'Por que ignorar?'}
+                      initialNote={item.diagnosis ?? ''}
+                      confirmLabel={closing.status === 'resolvida' ? 'Marcar como resolvida' : 'Ignorar'}
+                      busy={busyId === item.id}
+                      onConfirm={(note) => void handleStatus(item, closing.status, note)}
+                      onCancel={() => setClosing(null)}
+                    />
+                  ) : (
+                  <>
                   {item.proposalId ? (
                     <Link to={`/propostas/${item.proposalId}?tab=caixa`} className={ghost}>
                       Abrir proposta
@@ -347,7 +424,7 @@ export default function AdminFalhasPage() {
                         type="button"
                         className={ghost}
                         disabled={busyId === item.id}
-                        onClick={() => void handleStatus(item, 'resolvida')}
+                        onClick={() => setClosing({ id: item.id, status: 'resolvida' })}
                       >
                         Marcar como resolvida
                       </button>
@@ -355,11 +432,13 @@ export default function AdminFalhasPage() {
                         type="button"
                         className={ghost}
                         disabled={busyId === item.id}
-                        onClick={() => void handleStatus(item, 'ignorada')}
+                        onClick={() => setClosing({ id: item.id, status: 'ignorada' })}
                       >
                         Ignorar
                       </button>
                     </>
+                  )}
+                  </>
                   )}
                 </div>
               </li>
@@ -367,6 +446,35 @@ export default function AdminFalhasPage() {
           })}
         </ul>
       )}
+
+      {!isLoading && chosen.length > 0 ? (
+        <section
+          aria-label="Falhas selecionadas"
+          className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-primary/40 bg-surface-container-lowest p-4 shadow-[0px_10px_32px_rgba(19,27,46,0.2)]"
+        >
+          {isClosingMany ? (
+            <FalhaNota
+              question={`O que resolveu ${chosen.length === 1 ? 'esta falha' : `estas ${chosen.length} falhas`}?`}
+              confirmLabel={`Confirmar ${chosen.length}`}
+              busy={isSavingMany}
+              onConfirm={(note) => void handleResolveMany(note)}
+              onCancel={() => setIsClosingMany(false)}
+            />
+          ) : (
+            <>
+              <p className="mr-auto text-label-md font-semibold text-on-surface">
+                {chosen.length} {chosen.length === 1 ? 'selecionada' : 'selecionadas'}
+              </p>
+              <button type="button" className={ghost} onClick={clearSelection}>
+                Limpar
+              </button>
+              <button type="button" className={button} onClick={() => setIsClosingMany(true)}>
+                Marcar como {chosen.length === 1 ? 'resolvida' : 'resolvidas'}
+              </button>
+            </>
+          )}
+        </section>
+      ) : null}
     </div>
   )
 }
