@@ -8,6 +8,16 @@ export function describeMachine(machine: CaixaRobotMachine): string {
   return machine.active || !machine.operator ? where : `${where}, em espera`
 }
 
+/** Nome do arquivo de instalação, sem acento nem símbolo que atrapalhe no Windows. */
+export function installerFileName(machineName: string): string {
+  const clean = machineName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return `Instalar-Robo-CAIXA${clean ? `-${clean}` : ''}.bat`
+}
+
 /** Frase do alto da janela, conforme o computador em uso. */
 export function describeLive(live: CaixaRobotLiveView | null): string {
   if (!live) return 'Conectando…'

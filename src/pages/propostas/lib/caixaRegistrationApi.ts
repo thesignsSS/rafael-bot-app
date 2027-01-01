@@ -454,6 +454,8 @@ export type CaixaRobotMachine = {
   operator: string | null
   version: string | null
   lastSeenAt: string | null
+  /** Instalado pelo site: tem chave própria e dá para cancelar só ele. */
+  ownKey?: boolean
 }
 
 export type CaixaRobotLiveView = {
@@ -466,6 +468,8 @@ export type CaixaRobotLiveView = {
   /** Computador anterior, que ainda está terminando depois da troca. */
   waitingFor?: string | null
   machines?: CaixaRobotMachine[]
+  /** O servidor cria instaladores ("Adicionar computador"). */
+  canAddMachine?: boolean
 }
 
 export type CaixaRobotLiveInput =
@@ -496,7 +500,7 @@ export async function sendCaixaRobotLiveInput(userId: string, input: CaixaRobotL
   )
 }
 
-async function postMachine(action: 'select' | 'rename', body: Record<string, string>) {
+async function postMachine(action: 'select' | 'rename' | 'revoke', body: Record<string, string>) {
   const data = await parse<{ live: CaixaRobotLiveView }>(
     await fetch(apiUrl(`/caixa-machines/${action}`), {
       method: 'POST',
@@ -514,6 +518,22 @@ export function selectRobotMachine(userId: string, machine: string) {
 
 export function renameRobotMachine(userId: string, machine: string, name: string) {
   return postMachine('rename', { userId, machine, name })
+}
+
+/** Cancela a chave deste computador: o robô dele para na hora. */
+export function revokeRobotMachine(userId: string, machine: string) {
+  return postMachine('revoke', { userId, machine })
+}
+
+/** Instalador do robô para um computador novo (arquivo em base64). */
+export async function createRobotInstaller(userId: string, name: string) {
+  return parse<{ name: string; expiresAt: string; file: string }>(
+    await fetch(apiUrl('/caixa-machines/create'), {
+      method: 'POST',
+      headers: headers(true),
+      body: JSON.stringify({ userId, name }),
+    }),
+  )
 }
 
 /** Dados do requerimento de ITBI: espelho da proposta (SIOPI) completado pelo Cadastro CAIXA. Só admin. */

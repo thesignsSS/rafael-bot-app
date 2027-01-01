@@ -8,6 +8,7 @@ import {
   type CaixaRobotLiveView,
 } from '../lib/caixaRegistrationApi'
 import { describeLive } from '../lib/robotMachines'
+import { RobotMachineInstaller } from './RobotMachineInstaller'
 import { RobotMachinePicker } from './RobotMachinePicker'
 
 const SPECIAL_KEYS = ['Enter', 'Tab', 'Backspace', 'Escape', 'ArrowDown', 'ArrowUp'] as const
@@ -163,7 +164,10 @@ export function CaixaRobotLiveModal({ userId, onClose }: { userId: string; onClo
         </header>
 
         <div className="overflow-y-auto p-3 sm:p-5">
-          {machines.length > 1 && <RobotMachinePicker userId={userId} machines={machines} onChange={setLive} />}
+          {(machines.length > 1 || machines.some((item) => item.ownKey || !item.active)) && (
+            <RobotMachinePicker userId={userId} machines={machines} onChange={setLive} />
+          )}
+          {live?.canAddMachine && <RobotMachineInstaller userId={userId} />}
 
           <div
             tabIndex={0}

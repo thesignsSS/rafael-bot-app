@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { renameRobotMachine, selectRobotMachine, type CaixaRobotLiveView, type CaixaRobotMachine } from '../lib/caixaRegistrationApi'
+import { renameRobotMachine, revokeRobotMachine, selectRobotMachine, type CaixaRobotLiveView, type CaixaRobotMachine } from '../lib/caixaRegistrationApi'
 import { describeMachine, hasOutdatedMachine, machineVersion } from '../lib/robotMachines'
 
 type Props = {
@@ -11,6 +11,7 @@ type Props = {
 /** Escolha do computador em que o robô vai trabalhar. Só um trabalha por vez. */
 export function RobotMachinePicker({ userId, machines, onChange }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [revoking, setRevoking] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -22,6 +23,7 @@ export function RobotMachinePicker({ userId, machines, onChange }: Props) {
     try {
       onChange(await action())
       setConfirming(null)
+      setRevoking(null)
       setRenaming(null)
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : 'Não foi possível trocar o computador.')
@@ -32,6 +34,7 @@ export function RobotMachinePicker({ userId, machines, onChange }: Props) {
 
   const choose = (machine: CaixaRobotMachine) => {
     setRenaming(null)
+    setRevoking(null)
     // Alguém está logado ou cadastrando no atual: confirma, porque a sessão dele fecha.
     if (active?.online && (active.operator || active.busy) && confirming !== machine.id) {
       setConfirming(machine.id)
@@ -87,6 +90,18 @@ export function RobotMachinePicker({ userId, machines, onChange }: Props) {
                   >
                     Mudar nome
                   </button>
+                  {machine.ownKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirming(null)
+                        setRevoking(machine.id)
+                      }}
+                      className="mt-1 ml-4 text-body-sm font-semibold text-error pointer-coarse:py-1.5"
+                    >
+                      Cancelar acesso
+                    </button>
+                  )}
                 </div>
                 {machine.active ? (
                   <span className="shrink-0 rounded-full bg-primary px-3 py-1 text-label-sm font-semibold text-on-primary">Em uso</span>
@@ -100,6 +115,31 @@ export function RobotMachinePicker({ userId, machines, onChange }: Props) {
                     Usar este
                   </button>
                 )}
+              </div>
+            )}
+            {revoking === machine.id && (
+              <div className="mt-3 border-t border-outline-variant pt-3 text-body-sm text-on-surface">
+                <p>
+                  O robô de {machine.name} para na hora{machine.busy ? ', mesmo no meio do cadastro que está fazendo' : ''}. Os outros
+                  computadores não mudam. Para usar este de novo, será preciso instalar outra vez.
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void run(() => revokeRobotMachine(userId, machine.id))}
+                    className="rounded-lg bg-error px-3 py-2 text-label-md font-semibold text-on-error disabled:opacity-60"
+                  >
+                    Cancelar acesso
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRevoking(null)}
+                    className="rounded-lg border border-outline px-3 py-2 text-label-md font-semibold text-on-surface-variant"
+                  >
+                    Voltar
+                  </button>
+                </div>
               </div>
             )}
             {confirming === machine.id && (
