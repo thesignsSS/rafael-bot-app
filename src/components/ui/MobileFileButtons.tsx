@@ -1,5 +1,7 @@
 import type { ChangeEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { isAndroid, isInstalled, useInstallPrompt } from '../../lib/device'
+import { IPHONE_SHORTCUT_URL } from '../../lib/iphoneShortcut'
 import { Icon } from './Icon'
 
 // JPG e PNG (e não "qualquer imagem"): assim o iPhone converte a foto antes de entregar.
@@ -55,7 +57,16 @@ export function MobileFileButtons({ documentTypes = '.pdf', disabled = false, on
 
       <div className="mt-3 rounded-xl bg-surface-container-low px-4 py-3 text-left text-body-sm text-on-surface-variant">
         <p className="font-semibold text-on-surface">O documento chegou pelo WhatsApp?</p>
-        {!isAndroid() ? (
+        {!isAndroid() && IPHONE_SHORTCUT_URL ? (
+          <p className="mt-1">
+            No WhatsApp, selecione os documentos e toque em <strong>Compartilhar → Enviar para Effectus</strong>. Ainda não
+            tem?{' '}
+            <Link className="font-semibold text-primary underline" to="/atalho-iphone">
+              Instale o atalho
+            </Link>
+            , é uma vez só.
+          </p>
+        ) : !isAndroid() ? (
           <p className="mt-1">
             No WhatsApp, abra o documento, toque em compartilhar e em <strong>Salvar em Arquivos</strong>. Depois volte
             aqui e toque em <strong>Arquivos</strong>. Foto: salve na galeria e toque em <strong>Galeria</strong>.

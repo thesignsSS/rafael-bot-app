@@ -7,12 +7,25 @@
 const CACHE = 'effectus-documentos'
 export const DEVICE_FILES_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
+/** Igual ao de public/sw.js: compartilhou de novo logo em seguida, junta; depois disso é outro envio. */
+const SAME_SHARE_MS = 10 * 60 * 1000
+
 export type DeviceFilesBucket = 'recebidos' | 'rascunho'
 
 const prefix = (bucket: DeviceFilesBucket) => `/guardados/${bucket}/`
 const pathOf = (request: Request) => new URL(request.url).pathname
 const draftPath = (file: File) =>
   `${prefix('rascunho')}${encodeURIComponent(`${file.name}-${file.size}-${file.lastModified}`)}`
+
+const stored = (file: File, savedAt: number) =>
+  new Response(file, {
+    headers: {
+      'content-type': file.type || 'application/octet-stream',
+      'x-nome': encodeURIComponent(file.name),
+      'x-modificado': String(file.lastModified),
+      'x-guardado': String(savedAt),
+    },
+  })
 
 const EXTENSIONS: Record<string, string> = {
   'application/pdf': 'pdf',
@@ -73,6 +86,23 @@ export function clearDeviceFiles(bucket?: DeviceFilesBucket): Promise<void> {
   })
 }
 
+/** Guarda os que chegaram pelo Atalho do iPhone (no Android quem guarda é o public/sw.js). */
+export function addReceivedFiles(files: File[]): Promise<void> {
+  return inOrder(async () => {
+    const cache = await openCache()
+    if (!cache) return
+    const now = Date.now()
+    for (const request of await cache.keys()) {
+      if (!pathOf(request).startsWith(prefix('recebidos'))) continue
+      const response = await cache.match(request)
+      if (now - Number(response?.headers.get('x-guardado')) > SAME_SHARE_MS) await cache.delete(request)
+    }
+    for (const [index, file] of files.entries()) {
+      await cache.put(`${prefix('recebidos')}${now}-${index}`, stored(file, now))
+    }
+  })
+}
+
 /** Deixa guardados exatamente estes arquivos no rascunho da Nova Proposta. */
 export function saveDraftFiles(files: File[]): Promise<void> {
   return inOrder(async () => {
@@ -86,17 +116,7 @@ export function saveDraftFiles(files: File[]): Promise<void> {
       else await cache.delete(request)
     }
     for (const [path, file] of wanted) {
-      await cache.put(
-        path,
-        new Response(file, {
-          headers: {
-            'content-type': file.type || 'application/octet-stream',
-            'x-nome': encodeURIComponent(file.name),
-            'x-modificado': String(file.lastModified),
-            'x-guardado': String(Date.now()),
-          },
-        }),
-      )
+      await cache.put(path, stored(file, Date.now()))
     }
   })
 }
