@@ -3,6 +3,7 @@ import { Button } from '../../../components/ui/Button'
 import { Checkbox } from '../../../components/ui/Checkbox'
 import { Icon } from '../../../components/ui/Icon'
 import { TextField } from '../../../components/ui/TextField'
+import { PRIVACY_PATH } from '../../../lib/company'
 import { useCadastroForm } from '../hooks/useCadastroForm'
 
 type CadastroFormProps = {
@@ -115,7 +116,14 @@ export function CadastroForm({ onSignupPending }: CadastroFormProps) {
       <Checkbox
         id="acceptedTerms"
         name="acceptedTerms"
-        label="Li e aceito os Termos de Uso e a Política de Privacidade"
+        label={
+          <>
+            Li e aceito os Termos de Uso e a{' '}
+            <Link to={PRIVACY_PATH} target="_blank" className="font-semibold text-primary hover:underline">
+              Política de Privacidade
+            </Link>
+          </>
+        }
         checked={acceptedTerms}
         error={fieldErrors.acceptedTerms}
         onChange={(event) => handleAcceptedTermsChange(event.target.checked)}

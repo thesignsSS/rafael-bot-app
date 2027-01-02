@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { GuestRoute } from '../components/auth/GuestRoute'
 import { ProtectedRoute } from '../components/auth/ProtectedRoute'
 import { DashboardLayout } from '../layouts/DashboardLayout'
+import { PRIVACY_PATH } from '../lib/company'
 import { lazyPage } from './lazyPage'
 import { PageLoading } from './PageLoading'
 
@@ -23,6 +24,7 @@ const MarketingPage = lazyPage(() => import('../pages/marketing'))
 const HomePage = lazyPage(() => import('../pages/home'))
 const LoginPage = lazyPage(() => import('../pages/login'))
 const PerfilPage = lazyPage(() => import('../pages/perfil'))
+const PrivacidadePage = lazyPage(() => import('../pages/privacidade'))
 const ConvitesPage = lazyPage(() => import('../pages/propostas/convites'))
 const PropostasPage = lazyPage(() => import('../pages/propostas'))
 const ProposalSharePage = lazyPage(() => import('../pages/propostas/compartilhar'))
@@ -85,6 +87,8 @@ export function AppRoutes() {
           <Route path="/recuperar-senha" element={<RecuperarSenhaPage />} />
         </Route>
         <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
+        {/* Pública, com ou sem login. */}
+        <Route path={PRIVACY_PATH} element={<PrivacidadePage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     </Suspense>
