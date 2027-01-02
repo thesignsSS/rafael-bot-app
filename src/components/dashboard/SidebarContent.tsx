@@ -45,7 +45,7 @@ export function SidebarContent({
   return (
     <>
       <div
-        className={`dashboard-brand-shell relative mb-8 flex items-center gap-2 ${
+        className={`dashboard-brand-shell relative mb-8 flex shrink-0 items-center gap-2 ${
           isCollapsed ? 'justify-center px-0 pt-1' : 'justify-between px-2'
         }`}
       >
@@ -80,7 +80,8 @@ export function SidebarContent({
         {trailingAction}
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1">
+      {/* Tela baixa ou com zoom: só a lista rola; a marca e o contato ficam sempre à vista. */}
+      <nav className="-mx-2 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-2 pb-2 [scrollbar-width:thin] *:shrink-0">
         <SidebarNavItem
           icon="note_add"
           label="Nova Proposta"
@@ -203,7 +204,7 @@ export function SidebarContent({
         <SidebarNavButton icon="help" label="Ajuda" isCollapsed={isCollapsed} />
       </nav>
 
-      <div className="mt-auto border-t border-outline-variant pt-4">
+      <div className="mt-auto shrink-0 border-t border-outline-variant pt-4">
         <div
           className={`dashboard-support-card rounded-xl bg-surface-container-low ${isCollapsed ? 'p-3' : 'p-4'}`}
         >
